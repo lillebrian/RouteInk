@@ -152,7 +152,7 @@ _G.OpenMapAPI, _G.OpenMapDB = nil, nil
 -- the window, every tab and button
 SlashCmdList.ROUTEINK("")
 ok(RouteInkFrame and RouteInkFrame:IsShown(), "window opens")
-ns.OpenWindow(1, "Swamp of Sorrows Mix")
+ns.OpenWindow("routes", "Swamp of Sorrows Mix")
 local function click(label)
 	local found = Stub.FindByText(label)
 	ok(#found > 0, "a button '" .. label .. "'")
@@ -213,7 +213,7 @@ click("Export")
 click("To TomTom")
 click("Default")
 ok(Stub.FindByText("Delete")[1], "delete button exists")
-ns.OpenWindow(1, "Wintersbite Alterac (imported)")
+ns.OpenWindow("routes", "Wintersbite Alterac (imported)")
 click("Delete")
 ok(Stub.lastPopup and Stub.lastPopup.data, "delete asks first")
 Stub.lastPopup.data()
@@ -283,7 +283,7 @@ Stub.now = (Stub.now or 1000) + 5
 Stub.Run(Stub.canvas, "OnShow")
 Stub.RunTimers()
 ok(RouteInkFrame:IsShown() and not SettingsPanel:IsShown(), "picking RouteInk in AddOns opens the window")
-ok(RouteInkDB.ui.tab == 4, "on the Settings page")
+ok(RouteInkDB.ui.tab == "settings", "on the Settings page")
 
 -- the run window while measuring
 ns.DB().hud = true
@@ -337,7 +337,7 @@ do
 	button:Hide() button:Show()
 	ok(button:IsShown(), "farm mode off: buttons are left alone")
 	-- from the addon itself: the window's menu and the run window
-	ns.OpenWindow(1)
+	ns.OpenWindow("routes")
 	Stub.Click(RouteInkFrame.farm)
 	ok(ns.IsFarming() and RouteInkFrame.farm.style == "primary", "window: farm mode on, chip lit")
 	Stub.Click(RouteInkFrame.farm)
@@ -525,7 +525,7 @@ do
 	local lineBefore, statsBefore = #builtin.line, RouteInkStats[key].herbs[422][1]
 	ok(ns.EditName(key) == mine and ns.EditName(mine) == mine, "the copy's name")
 	ns.SetShown(key, true)
-	ns.OpenWindow(1, key)
+	ns.OpenWindow("routes", key)
 	Stub.Click(Stub.FindByText("Edit route")[1])
 	ok(ns.EditingKey() == key, "Edit route starts editing")
 	ok(WorldMapFrame:IsShown() and WorldMapFrame:GetMapID() == 1435, "the map opens on the route's zone")

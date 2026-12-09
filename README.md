@@ -57,14 +57,22 @@ The per-hour numbers are estimates until you measure. They assume 15 % of the sp
 | Addon file | Part |
 |---|---|
 | `Routes.lua` | the built-in routes and their spawn-point numbers (written by the tools) |
-| `Core.lua` | saved settings, the routes, messages between the parts, map helpers |
-| `Estimate.lua` | prices now and at market, gold per hour, ranking, measuring, respawn |
+| `Core.lua` | the kernel: saved settings and their owners, the routes, messages between the parts, the registries (settings sections, slash commands, window pages), map helpers |
+| `Herbs.lua` | the herbs, their items and skill, the riding speeds |
+| `Model.lua` | the gold-per-hour maths, pure (no game calls) |
+| `Prices.lua` | prices now and at market (TSM, Auctionator), money |
+| `Estimate.lua` | gold per hour for each route, and the ranking |
+| `Runs.lua` | measuring a run, and the respawn log |
 | `WorldMap.lua`, `Minimap.lua` | the drawing |
-| `Farm.lua` | farm mode |
+| `Farm.lua`, `Glint.lua` | farm mode, and the glint on the herb in front of you |
 | `Editor.lua` | editing a route on the world map, saved as your own copy |
 | `Integrations.lua` | OpenMap and TomTom |
 | `Share.lua` | `RINK1:` import and export |
-| `Widgets.lua`, `UI.lua`, `Settings.lua` | the window, the settings and the minimap button |
+| `Widgets.lua` | the controls and the look |
+| `UI/Window.lua` | the window: title bar, menu, pages |
+| `UI/Routes.lua`, `UI/Measure.lua`, `UI/Share.lua` | its pages |
+| `UI/RunWindow.lua` | the small window while you measure |
+| `Settings.lua` | the settings page and the minimap button |
 | `Slash.lua` | the commands |
 
 ### Tools

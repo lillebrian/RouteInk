@@ -108,7 +108,7 @@ C({ names = { "export" }, usage = "/ri export <name>, /ri import", order = 90, h
 	if not key then Say("Which route? /ri export <name>") return end
 	ns.ShowExport({ key })
 end })
-C({ names = { "import" }, order = 91, run = function() ns.OpenWindow(3) end })
+C({ names = { "import" }, order = 91, run = function() ns.OpenWindow("share") end })
 C({ names = { "config", "settings" }, usage = "/ri config", order = 95, help = "settings", run = function() ns.OpenSettings() end })
 C({ names = { "help", "?" }, order = 99, run = function()
 	Say("Commands:")
@@ -126,5 +126,5 @@ SlashCmdList.ROUTEINK = function(msg)
 	local c = ns.FindCommand(cmd)
 	if c then c.run(rest, msg) return end
 	local key = ns.Find(msg)
-	if key then ns.OpenWindow(1, key) else Say("Unknown command. /ri help lists them.") end
+	if key then ns.OpenWindow("routes", key) else Say("Unknown command. /ri help lists them.") end
 end

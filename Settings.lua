@@ -199,7 +199,7 @@ ns.On("PLAYER_LOGIN", function()
 		end
 		ns.OpenWindow(page)
 	end
-	local open = W.Button(canvas, "Open RouteInk", 180, function() openWindow(1) end,
+	local open = W.Button(canvas, "Open RouteInk", 180, function() openWindow("routes") end,
 		"The routes, ranked by gold per hour. Also /ri.", "primary")
 	open:SetHeight(28)
 	open:SetPoint("TOPRIGHT", -24, -16)
@@ -216,7 +216,7 @@ ns.On("PLAYER_LOGIN", function()
 	canvas:HookScript("OnShow", function()
 		body:Show()
 		if GetTime() - panelShown < 0.5 or (InCombatLockdown and InCombatLockdown()) then return end
-		C_Timer.After(0, function() openWindow(4) end)
+		C_Timer.After(0, function() openWindow("settings") end)
 	end)
 	if Settings and Settings.RegisterCanvasLayoutCategory then
 		local cat = Settings.RegisterCanvasLayoutCategory(canvas, "RouteInk")
@@ -228,7 +228,10 @@ ns.On("PLAYER_LOGIN", function()
 end)
 
 -- /ri config: the window's settings page
-function ns.OpenSettings() ns.OpenWindow(4) end
+function ns.OpenSettings() ns.OpenWindow("settings") end
+
+ns.WindowPage({ id = "settings", order = 40, label = "Settings", icon = "Interface\\Icons\\INV_Misc_Gear_01",
+	build = function(page) ns.SettingsColumn(page) end })
 
 --------------------------------------------------------------------------------
 -- Minimap button: left-click opens the window, right-click turns the drawn routes on and off, drag moves it

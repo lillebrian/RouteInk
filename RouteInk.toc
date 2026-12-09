@@ -9,7 +9,11 @@
 
 Routes.lua
 Core.lua
+Herbs.lua
+Model.lua
+Prices.lua
 Estimate.lua
+Runs.lua
 WorldMap.lua
 Minimap.lua
 Farm.lua
@@ -19,5 +23,9 @@ Share.lua
 Widgets.lua
 Editor.lua
 Settings.lua
-UI.lua
+UI/Window.lua
+UI/Routes.lua
+UI/Measure.lua
+UI/Share.lua
+UI/RunWindow.lua
 Slash.lua

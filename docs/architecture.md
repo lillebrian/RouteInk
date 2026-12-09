@@ -18,10 +18,10 @@ Lower layers never call higher ones.
 | Layer | Modules | May use |
 | --- | --- | --- |
 | 0 Kernel | `Core.lua`: namespace, event bus, saved variables, registries | WoW API |
-| 1 Data | `Routes.lua`, herb table, zone table | Kernel |
-| 2 Model (pure) | estimate maths, herb choice, route geometry | Data |
-| 3 Services | prices, runs, map drawing (`WorldMap`, `Minimap`), `Farm`, `Glint`, `Integrations`, `Share`, `Editor` | Model, Data, Kernel |
-| 4 Views | `Widgets`, `UI` pages, settings sections, run window, slash commands | everything below, through public functions and events |
+| 1 Data | `Routes.lua`, `Herbs.lua` | Kernel |
+| 2 Model (pure) | `Model.lua`: gold per hour, herb choice | nothing: plain Lua only (its test loads it without the game) |
+| 3 Services | `Prices.lua`, `Estimate.lua`, `Runs.lua`, map drawing (`WorldMap`, `Minimap`), `Farm`, `Glint`, `Integrations`, `Share`, `Editor` | Model, Data, Kernel |
+| 4 Views | `Widgets`, `UI/Window.lua` and its pages (`UI/Routes.lua`, `UI/Measure.lua`, `UI/Share.lua`), `UI/RunWindow.lua`, settings sections, slash commands | everything below, through public functions and events |
 
 ## What the code does today (2026-12-09)
 
@@ -40,7 +40,7 @@ Where a change today touches more than it should:
 | B | ~~Settings, slash commands and UI write other modules' saved fields directly (`DB().farm.size = ...`, `db.worldmap, db.minimap = on, on`) and then remember to call the right refresh.~~ Fixed in step 2. | Forgetting the refresh leaves the game showing old state; renaming a field breaks four files. | `Settings.lua`, `Slash.lua`, `UI.lua`, `Integrations.lua` |
 | C | ~~`DB().shown` (which routes are drawn) is written by six modules.~~ Fixed in step 2. | No single place decides what "shown" means or fires `SHOWN_CHANGED`. | Core, Estimate, Integrations, Minimap, UI, WorldMap |
 | D | ~~`Settings.lua` hard-codes every section; `Slash.lua` hard-codes every command.~~ Fixed in step 1. | Every feature edits both. | `Settings.lua`, `Slash.lua` |
-| E | `UI.lua` (970 lines) holds four pages, the details card and the run window; `Estimate.lua` (565 lines) mixes price addons, the maths and run tracking. | Hard to change one part without reading all of it; the maths can't be tested apart from the WoW calls. | `UI.lua`, `Estimate.lua` |
+| E | ~~`UI.lua` (970 lines) holds four pages, the details card and the run window; `Estimate.lua` (565 lines) mixes price addons, the maths and run tracking.~~ Fixed in step 3. | Hard to change one part without reading all of it; the maths can't be tested apart from the WoW calls. | `UI.lua`, `Estimate.lua` |
 | F | `Editor` and `WorldMap` call each other. | A cycle: neither can change its API alone. | `Editor.lua`, `WorldMap.lua` |
 | G | The tools repeat the zone size table, the herb table and the GatherMate2 parser in 3 to 4 scripts. | A new zone or a parser fix must be made in every copy. | `tools/*.ps1` |
 | H | `tools/test/run.lua` is one 500-line script with shared state. | A test can pass or fail because of an earlier one. | `tools/test` |
@@ -68,7 +68,10 @@ Each step keeps `tools/check.ps1` green and can ship on its own. The order puts 
    - Owners: `ns.Draw` (Core; the drawing settings, now in `RouteInkDB.draw`), `ns.EstSettings` (Estimate), `ns.FarmSettings` (Farm), `ns.GlintSettings` (Glint).
    - The routes are the kernel's: `ns.SetShown` / `ns.ShownRoutes`, `ns.SetRouteColor` / `ns.OwnColor`, `ns.SaveRoutes`, `ns.RemoveRoute`. No other file writes `shown`, `colors` or `custom`.
    - Settings, `/ri set`, the minimap button, OpenMap's toggle, the editor, import and the window call these only.
-3. **Split the big files (E).** `Estimate.lua` into `Prices.lua`, `Model.lua` (pure), `Runs.lua`; `UI.lua` into `UI/Window.lua`, `UI/Routes.lua`, `UI/Measure.lua`, `UI/Share.lua`, `UI/RunWindow.lua`.
+3. **Split the big files (E). Done.**
+   - `Estimate.lua` became `Herbs.lua` (data), `Model.lua` (the maths, pure), `Prices.lua`, `Estimate.lua` (gathers a route's inputs and hands them to the model; the ranking) and `Runs.lua` (measuring, the respawn log, `ns.ResetRuns`, `ns.ResetPicks`).
+   - `UI.lua` became `UI/Window.lua` and one file per page. Pages add themselves with `ns.WindowPage({ id, order, label, icon, build, refresh })` (a registry in Core), and are opened by id (`ns.OpenWindow("measure")`). The routes page owns the picked route (`ns.SelectedRoute`, `ns.SelectRoute`); the run window owns its switch (`ns.RunWindowOn`, `ns.SetRunWindow`).
+   - `tools/test/model_test.lua` tests the maths with nothing but plain Lua. `check.ps1` runs every `tools/test/*_test.lua` in a fresh Lua of its own.
 4. **Break the Editor/WorldMap cycle (F).** WorldMap draws whatever `ns.DrawLayers()` returns; the editor adds a layer and fires an event.
 5. **One tools library (G).** `tools/lib/RouteInk.Tools.psm1` with zone sizes, herb ids, the GatherMate2 parser and the C# helpers; the scripts import it.
 6. **Tests per module (H).** `tools/test/<module>_test.lua`, each with a fresh stub and namespace, run by `check.ps1`.
@@ -76,7 +79,7 @@ Each step keeps `tools/check.ps1` green and can ship on its own. The order puts 
 ## Adding a feature
 
 1. New file `Feature.lua`, listed in `RouteInk.toc`.
-2. In it: `ns.FeatureSettings = ns.Settings({ key = "feature", defaults = {...}, changed = ... })`, its logic, `ns.SettingsSection(order, build)` if it has settings, `ns.Command(...)` if it has a command, and `ns.On(...)` for the events it reacts to.
+2. In it: `ns.FeatureSettings = ns.Settings({ key = "feature", defaults = {...}, changed = ... })`, its logic, `ns.SettingsSection(order, build)` if it has settings, `ns.Command(...)` if it has a command, `ns.WindowPage(...)` if it has a page in the window, and `ns.On(...)` for the events it reacts to.
 3. A test file `tools/test/feature_test.lua`.
 4. A line in `CHANGELOG.md`.
 

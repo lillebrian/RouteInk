@@ -14,7 +14,7 @@ $lua  = Join-Path $Lua 'lua5.1.exe'
 if (-not (Test-Path $luac)) { throw "Lua 5.1 not found in $Lua (get LuaBinaries 5.1.5 Win64, or pass -Lua)." }
 
 $bad = 0
-$files = @(Get-ChildItem $root -Filter *.lua) + @(Get-ChildItem (Join-Path $root 'tools\test') -Filter *.lua)
+$files = @(Get-ChildItem $root -Filter *.lua) + @(Get-ChildItem (Join-Path $root 'UI') -Filter *.lua) + @(Get-ChildItem (Join-Path $root 'tools\test') -Filter *.lua)
 foreach ($f in $files) {
   & $luac -p $f.FullName
   if ($LASTEXITCODE -ne 0) { $bad++ }
@@ -26,4 +26,9 @@ Push-Location $root
 try {
   & $lua tools/test/run.lua ./
   if ($LASTEXITCODE -ne 0) { Write-Host "The tests failed." -ForegroundColor Red; exit 1 }
+  # each module test in a fresh Lua of its own
+  foreach ($t in Get-ChildItem (Join-Path $root "tools/test") -Filter *_test.lua) {
+    & $lua $t.FullName ./
+    if ($LASTEXITCODE -ne 0) { Write-Host "$($t.Name) failed." -ForegroundColor Red; exit 1 }
+  }
 } finally { Pop-Location }

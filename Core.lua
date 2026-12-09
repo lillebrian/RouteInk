@@ -184,6 +184,19 @@ function ns.SettingsSection(order, title, build)
 end
 function ns.SettingsSections() return sections end
 
+-- a page of the window, in the menu down its left:
+--   { id = "measure", order = 20, label = "Measure", icon = texture, build = fn(page), refresh = fn(page) }
+--   build fills the page (a frame) the first time the window opens; refresh runs when the page is shown
+--   and whenever the window refreshes while it is
+local pages, pageIds = {}, {}
+function ns.WindowPage(p)
+	if pageIds[p.id] then error("RouteInk: window page '" .. p.id .. "' registered twice", 2) end
+	pageIds[p.id] = p
+	pages[#pages + 1] = p
+	table.sort(pages, ByOrder)
+end
+function ns.WindowPages() return pages end
+
 -- a slash command: { names = { "farm", "hud" }, usage = "/ri farm", help = "...", order = 40, run = fn(rest, msg) }
 local commands, commandList = {}, {}
 function ns.Command(c)
