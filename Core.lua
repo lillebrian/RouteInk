@@ -1,6 +1,8 @@
 -- RouteInk: draws the best farming routes on your map, ranked by gold per hour.
--- Core: saved settings, the routes (built in from Routes.lua, plus the ones you imported),
--- a small message bus between the parts, and map helpers they share.
+-- Core, the kernel: saved settings, the routes (built in from Routes.lua, plus the ones you imported),
+-- a small message bus between the parts, map helpers they share, and the registries a part uses to add
+-- itself (its defaults, internal events, settings section and slash commands), so adding a feature never
+-- means editing Core. See docs/architecture.md.
 
 local ADDON, ns = ...
 _G.RouteInk = ns            -- (for other addons and /dump; nothing outside relies on it)
@@ -13,6 +15,7 @@ function ns.Say(msg, ...) print(PREFIX .. (select("#", ...) > 0 and msg:format(.
 -- Saved settings (RouteInkDB, per account)
 --------------------------------------------------------------------------------
 
+-- the settings the kernel and the map drawing share; every other part adds its own with ns.Defaults
 ns.DEFAULTS = {
 	shown = {},              -- routes drawn: [name] = true
 	colors = {},             -- your colour per route: [name] = { r, g, b, a }
@@ -24,25 +27,6 @@ ns.DEFAULTS = {
 	minimap = true,          -- the line on the minimap
 	width = 3,               -- line width
 	color = { 0.35, 0.95, 0.35, 0.9 },   -- colour of routes without one of their own
-	openmapNotes = false,    -- also write the route into OpenMap's quill and pins (needs /reload)
-	hud = true,              -- the small run window while measuring
-	farm = { size = 0.55, alpha = 0.7, y = -30 },   -- farm mode: share of the screen height, see-through, up/down
-	button = { hide = false, angle = 200 },   -- the minimap button
-	ui = { tab = 1, sort = "gen", desc = true, search = "", zoneOnly = false, hideEmpty = false },
-	est = {
-		active = 0.15,       -- share of spawn points that have a herb when you ride past
-		yield = 2,           -- herbs per node
-		respawn = 300,       -- seconds before a picked herb is back somewhere (caps short loops)
-		gatherMount = 6,     -- seconds per node mounted: dismount, gather, loot, mount up
-		gatherWalk = 3,      -- seconds per node on foot
-		priceNow = "DBMinBuyout",   -- TSM price source for "now"
-		priceGeneral = "DBMarket",  -- TSM price source for "general"
-		speed = "60",        -- speed the list and /ri top use
-	},
-	items = {},              -- herb name -> item id, for herbs not in the built-in list
-	runs = {},               -- measured runs per route
-	herbPick = {},           -- your own choice per herb: true = always pick it, false = never (nil: RouteInk decides)
-	picks = {},              -- every herb picked: where, which and when (for respawn)
 }
 
 local function Fill(dst, src)
@@ -57,19 +41,30 @@ end
 ns.Fill = Fill
 
 local filled
+local upgrades = {}
+
 function ns.DB()
 	local db = RouteInkDB
 	if type(db) ~= "table" then db = {}; RouteInkDB = db end
 	if filled ~= db then
-		-- 0.1.0 had one TSM source ("source"): it was the general price
-		if type(db.est) == "table" and db.est.source then
-			db.est.priceGeneral = db.est.priceGeneral or db.est.source
-			db.est.source = nil
-		end
+		for _, fn in ipairs(upgrades) do fn(db) end
 		Fill(db, ns.DEFAULTS)
 		filled = db
 	end
 	return db
+end
+
+-- a part's own saved settings: RouteInkDB[key], filled from `value` where missing
+function ns.Defaults(key, value)
+	if ns.DEFAULTS[key] ~= nil then error("RouteInk: defaults for '" .. key .. "' registered twice", 2) end
+	ns.DEFAULTS[key] = value
+	if filled then Fill(filled, { [key] = value }) end
+end
+
+-- fn(db) turns settings saved by an older version into today's shape; it runs before the defaults are filled in
+function ns.Upgrade(fn)
+	upgrades[#upgrades + 1] = fn
+	if filled then fn(filled) Fill(filled, ns.DEFAULTS) end
 end
 
 function ns.Est() return ns.DB().est end
@@ -77,21 +72,26 @@ function ns.Est() return ns.DB().est end
 --------------------------------------------------------------------------------
 -- Messages between the parts: ns.On(name, fn), ns.Fire(name, ...)
 --   game events go through the same: ns.On("PLAYER_LOGIN", fn)
---   ROUTES_CHANGED   routes added or deleted
---   SHOWN_CHANGED    a route was drawn or taken off, or a route's colour changed
---   DRAW_CHANGED     a drawing setting changed (world map, minimap, width, ...)
---   EST_CHANGED      an estimate setting or price source changed
+--   a part declares its own messages with ns.Event(name), next to the code that fires them;
+--   any other name is taken to be a game event
 --------------------------------------------------------------------------------
 
 local handlers = {}
 local eventFrame = CreateFrame("Frame")
-local INTERNAL = { FARM_CHANGED = true, ROUTES_CHANGED = true, SHOWN_CHANGED = true, DRAW_CHANGED = true, EST_CHANGED = true,
-	RUN_CHANGED = true, RI_READY = true }
+local internal = {}
+
+-- declares one of RouteInk's own messages (so it is never registered as a game event); returns the name
+function ns.Event(name)
+	internal[name] = true
+	if handlers[name] then pcall(eventFrame.UnregisterEvent, eventFrame, name) end
+	return name
+end
+function ns.IsEvent(name) return internal[name] == true end
 
 function ns.On(name, fn)
 	if not handlers[name] then
 		handlers[name] = {}
-		if not INTERNAL[name] then pcall(eventFrame.RegisterEvent, eventFrame, name) end
+		if not internal[name] then pcall(eventFrame.RegisterEvent, eventFrame, name) end
 	end
 	table.insert(handlers[name], fn)
 end
@@ -104,6 +104,41 @@ function ns.Fire(name, ...)
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, ...) ns.Fire(event, ...) end)
+
+ns.Event("RI_READY")         -- the saved settings are loaded
+ns.Event("ROUTES_CHANGED")   -- routes added or deleted
+ns.Event("SHOWN_CHANGED")    -- a route was drawn or taken off, or a route's colour changed
+ns.Event("DRAW_CHANGED")     -- a drawing setting changed (world map, minimap, width, ...)
+
+--------------------------------------------------------------------------------
+-- Registries: the settings page and the slash commands are built from what the parts add here
+--------------------------------------------------------------------------------
+
+local function ByOrder(a, b) return a.order < b.order end
+
+-- a section of the settings page. build(b) adds its rows with the builder Settings.lua passes:
+--   b.Switch(label, desc, get, set, indent), b.Row(label, desc, control, extraH), b.Place(control, height),
+--   b.Watch(control), b.RefreshOn(event), b.parent, plus ns.W for the controls themselves
+local sections = {}
+function ns.SettingsSection(order, title, build)
+	sections[#sections + 1] = { order = order, title = title, build = build }
+	table.sort(sections, ByOrder)
+end
+function ns.SettingsSections() return sections end
+
+-- a slash command: { names = { "farm", "hud" }, usage = "/ri farm", help = "...", order = 40, run = fn(rest, msg) }
+local commands, commandList = {}, {}
+function ns.Command(c)
+	c.order = c.order or 100
+	for _, name in ipairs(c.names) do
+		if commands[name] then error("RouteInk: /ri " .. name .. " registered twice", 2) end
+		commands[name] = c
+	end
+	commandList[#commandList + 1] = c
+	table.sort(commandList, ByOrder)
+end
+function ns.FindCommand(name) return commands[name] end
+function ns.Commands() return commandList end
 
 --------------------------------------------------------------------------------
 -- Routes: built in (RouteInkRoutes / RouteInkStats from Routes.lua) and imported (RouteInkDB.custom)

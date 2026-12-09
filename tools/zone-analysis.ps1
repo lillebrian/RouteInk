@@ -1,4 +1,11 @@
-﻿param([string]$Db, [string]$Out, [double]$R = 30, [double]$Frac = 0.6)
+﻿<#
+  zone-analysis.ps1: for every zone and herb (and the "ALL 150+" / "ALL 205+" mixes), clusters the spawn points within
+  -R yards, finds a short loop through them, then drops the clusters that cost the most yards per spawn point until
+  only -Frac of them are left. Writes one row per zone and herb to a CSV (docs\data\zone-counts-all.csv).
+
+    .\zone-analysis.ps1 -Db "<HerbalismData.lua>;<GatherMate2.lua>" -Out ..\docs\data\zone-counts-all.csv
+#>
+param([string]$Db, [string]$Out, [double]$R = 30, [double]$Frac = 0.6)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic;
@@ -79,7 +86,7 @@ foreach ($z in $data.Keys) {
   $byHerb = $data[$z] | Group-Object { $_[0] }
   foreach ($g in $byHerb) { $id = [int]$g.Name; if (-not $names.ContainsKey($id)) { continue }
     Analyse $z $names[$id] @($g.Group) $skill[$id] $skill[$id] }
-  foreach ($band in @(@(150,300,'ALLE 150+'),@(205,300,'ALLE 205+'))) {
+  foreach ($band in @(@(150,300,'ALL 150+'),@(205,300,'ALL 205+'))) {
     $sel = @($data[$z] | Where-Object { $skill.ContainsKey([int]$_[0]) -and $skill[[int]$_[0]] -ge $band[0] -and $skill[[int]$_[0]] -le $band[1] })
     $kinds = ($sel | ForEach-Object { $names[[int]$_[0]] } | Sort-Object -Unique) -join ', '
     if ($sel.Count -ge 15) { Analyse $z "$($band[2]) ($kinds)" $sel $band[0] $band[1] }

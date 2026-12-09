@@ -1,21 +1,8 @@
--- RouteInk: slash commands (/routeink or /ri; /ri help lists them)
+-- RouteInk: slash commands (/routeink or /ri; /ri help lists them). Each part adds its own with ns.Command;
+-- the general ones are here.
 
 local _, ns = ...
 local Say = ns.Say
-
-local HELP = {
-	"/ri                          open the window (routes ranked by gold per hour)",
-	"/ri draw <name>              draw a route on the map; /ri clear <name> takes it off",
-	"/ri map, /ri minimap         drawn routes on the world map / minimap on or off",
-	"/ri farm                     farm mode: a big see-through minimap with the routes, mid-screen",
-	"/ri top                      the best routes per hour, in chat",
-	"/ri stats <name>             a route's numbers, in chat",
-	"/ri set ...                  the guesses behind the numbers (/ri set shows them)",
-	"/ri start [name], /ri stop   measure a real run; /ri session shows it",
-	"/ri respawn [zone or herb]   how long the same spot took to give a herb again",
-	"/ri export <name>, /ri import   routes as text",
-	"/ri config                   settings",
-}
 
 local function Draw(name, on)
 	local key = ns.Find(name)
@@ -95,42 +82,54 @@ local function Respawn(filter)
 	print(("   %d picks logged in all."):format(total))
 end
 
+
+local function Toggle(field, what)
+	ns.DB()[field] = not ns.DB()[field]
+	ns.Fire("DRAW_CHANGED")
+	Say("Routes on the %s %s.", what, ns.DB()[field] and "on" or "off")
+end
+
+local C = ns.Command
+C({ names = { "draw", "show" }, usage = "/ri draw <name>", order = 10, help = "draw a route on the map; /ri clear <name> takes it off",
+	run = function(rest) Draw(rest, true) end })
+C({ names = { "clear", "hide" }, order = 11, run = function(rest) Draw(rest, false) end })
+C({ names = { "map" }, usage = "/ri map, /ri minimap", order = 20, help = "drawn routes on the world map / minimap on or off",
+	run = function() Toggle("worldmap", "world map") end })
+C({ names = { "minimap" }, order = 21, run = function() Toggle("minimap", "minimap") end })
+C({ names = { "top" }, usage = "/ri top", order = 50, help = "the best routes per hour, in chat", run = Top })
+C({ names = { "stats" }, usage = "/ri stats <name>", order = 51, help = "a route's numbers, in chat", run = Stats })
+C({ names = { "set" }, usage = "/ri set ...", order = 60, help = "the guesses behind the numbers (/ri set shows them)", run = Set })
+C({ names = { "start" }, usage = "/ri start [name], /ri stop", order = 70, help = "measure a real run; /ri session shows it",
+	run = function(rest) ns.StartRun(rest ~= "" and rest or ns.SelectedRoute()) end })
+C({ names = { "stop" }, order = 71, run = function() ns.StopRun() end })
+C({ names = { "session" }, order = 72, run = function()
+	local run = ns.CurrentRun()
+	if run then Say("'%s': %s", run.key, ns.RunLine(run)) else Say("Not measuring.") end
+end })
+C({ names = { "respawn" }, usage = "/ri respawn [zone or herb]", order = 80, help = "how long the same spot took to give a herb again",
+	run = Respawn })
+C({ names = { "export" }, usage = "/ri export <name>, /ri import", order = 90, help = "routes as text", run = function(rest)
+	local key = ns.Find(rest)
+	if not key then Say("Which route? /ri export <name>") return end
+	ns.ShowExport({ key })
+end })
+C({ names = { "import" }, order = 91, run = function() ns.OpenWindow(3) end })
+C({ names = { "config", "settings" }, usage = "/ri config", order = 95, help = "settings", run = function() ns.OpenSettings() end })
+C({ names = { "help", "?" }, order = 99, run = function()
+	Say("Commands:")
+	print(("   %-28s %s"):format("/ri", "open the window (routes ranked by gold per hour)"))
+	for _, c in ipairs(ns.Commands()) do
+		if c.usage then print(("   %-28s %s"):format(c.usage, c.help or "")) end
+	end
+end })
+
 SLASH_ROUTEINK1, SLASH_ROUTEINK2 = "/routeink", "/ri"
 SlashCmdList.ROUTEINK = function(msg)
 	local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
 	cmd = (cmd or ""):lower()
-	if cmd == "" then ns.ToggleWindow()
-	elseif cmd == "help" or cmd == "?" then
-		Say("Commands:")
-		for _, l in ipairs(HELP) do print("   " .. l) end
-	elseif cmd == "draw" or cmd == "show" then Draw(rest, true)
-	elseif cmd == "clear" or cmd == "hide" then Draw(rest, false)
-	elseif cmd == "map" then
-		ns.DB().worldmap = not ns.DB().worldmap
-		ns.Fire("DRAW_CHANGED")
-		Say("Routes on the world map %s.", ns.DB().worldmap and "on" or "off")
-	elseif cmd == "minimap" then
-		ns.DB().minimap = not ns.DB().minimap
-		ns.Fire("DRAW_CHANGED")
-		Say("Routes on the minimap %s.", ns.DB().minimap and "on" or "off")
-	elseif cmd == "stats" then Stats(rest)
-	elseif cmd == "top" then Top()
-	elseif cmd == "set" then Set(rest)
-	elseif cmd == "start" then ns.StartRun(rest ~= "" and rest or ns.SelectedRoute())
-	elseif cmd == "stop" then ns.StopRun()
-	elseif cmd == "session" then
-		local run = ns.CurrentRun()
-		if run then Say("'%s': %s", run.key, ns.RunLine(run)) else Say("Not measuring.") end
-	elseif cmd == "respawn" then Respawn(rest)
-	elseif cmd == "export" then
-		local key = ns.Find(rest)
-		if not key then Say("Which route? /ri export <name>") return end
-		ns.ShowExport({ key })
-	elseif cmd == "import" then ns.OpenWindow(3)
-	elseif cmd == "farm" or cmd == "hud" then ns.FarmMode()
-	elseif cmd == "config" or cmd == "settings" then ns.OpenSettings()
-	else
-		local key = ns.Find(msg)
-		if key then ns.OpenWindow(1, key) else Say("Unknown command. /ri help lists them.") end
-	end
+	if cmd == "" then ns.ToggleWindow() return end
+	local c = ns.FindCommand(cmd)
+	if c then c.run(rest, msg) return end
+	local key = ns.Find(msg)
+	if key then ns.OpenWindow(1, key) else Say("Unknown command. /ri help lists them.") end
 end

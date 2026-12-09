@@ -31,6 +31,7 @@ local function Stitched()
 	local ok, on = pcall(api.IsStitched)
 	if ok and on then return api end
 end
+ns.MapStitched = Stitched
 
 local function GetLine(i)
 	local l = lines[i]
@@ -114,9 +115,11 @@ function ns.RefreshWorldMap()
 	local scale = CanvasScale()
 	local width = (db.width or 3) / scale
 	local nl, nm, nt = 0, 0, 0
+	local editing = ns.EditingKey and ns.EditingKey()
 	for key in pairs(db.shown) do
 		local _, r = ns.Find(key)
-		local P = r and r.line and Projector(r, mapID, api)
+		-- the route being edited is drawn by the editor
+		local P = key ~= editing and r and r.line and Projector(r, mapID, api)
 		if P then
 			local cr, cg, cb, ca = ns.RouteColor(key)
 			local pts = ns.SimpleLine(r)
@@ -213,6 +216,7 @@ ns.On("ADDON_LOADED", function(name) if name == "Blizzard_WorldMap" then Init() 
 ns.On("SHOWN_CHANGED", Queue)
 ns.On("DRAW_CHANGED", Queue)
 ns.On("ROUTES_CHANGED", Queue)
+ns.On("EDIT_CHANGED", Queue)
 
 -- open the world map on a route's zone
 function ns.OpenMapAt(key)

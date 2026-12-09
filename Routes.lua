@@ -1,4 +1,4 @@
--- Written by billede-til-rute.ps1 and rute-stats.ps1: one route per line. Do not edit by hand, run the scripts again.
+-- Written by image-to-route.ps1 and route-stats.ps1: one route per line. Do not edit by hand, run the scripts again.
 RouteInkRoutes = RouteInkRoutes or {}
 local R = RouteInkRoutes
 RouteInkStats = RouteInkStats or {}

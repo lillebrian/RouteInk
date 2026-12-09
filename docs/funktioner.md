@@ -42,15 +42,15 @@ Status:
 | 🆕 | **Anbefalet level** for hver rute: toppen af zonens levels, så monstrene ikke stopper dig hele tiden. Står i listen (kan sorteres), på rutens kort og i `/ri top`. Rødt under zonens level, orange under det anbefalede. |
 | 🆕 | Beløb vises med spillets guld-, sølv- og kobberikoner i stedet for g, s og c. |
 | 🆕 | **Hvilke urter kan betale sig**: flueben eller kryds ved hver urt på ruten. En urt samles, når tiden den tager tjener mere end ruten i snit (pris nu); ellers køres forbi, og guld i timen regner kun med dem, der kan betale sig. Klik på en urt for selv at bestemme: altid, aldrig eller RouteInks valg. |
-| 🆕 | **Farm mode** (`/ri farm`, en tast eller midterklik på minimap-knappen): Blizzards minimap stort og gennemsigtigt midt på skærmen med ruterne på, ligesom FarmHud. Størrelse, gennemsigtighed og højde under Settings. |
-| 🔜 | Flyt rutens punkter i spillet (din egen version af en rute). |
-| ❌ | Glimt på urterne: fravalgt. Det kan kun laves med spillets soft target-ikoner, som ødelægger self-cast og giver tomme navneplader (se ForeverLootSparkles). |
+| 🆕 | **Farm mode** (`/ri farm`, en tast eller midterklik på minimap-knappen): Blizzards minimap stort og gennemsigtigt midt på skærmen med ruterne på, ligesom FarmHud. Størrelse, gennemsigtighed og højde under Settings. Kun kortet vises: minimap-ringen og andre addons' knapper skjules, mens du farmer. Kan også slås til fra vinduets menu og fra run-vinduet. |
+| 🆕 | **Glimt på urterne** under farm mode eller en tur: den urt, din Interact-tast ville samle (inden for 15 yards), glimter. Blå: kan betale sig. Grå: RouteInk springer den over. Rød: din Herbalism er for lav. Bruger spillets soft targeting som [Lueur](https://www.curseforge.com/wow/addons/lueur), men kun mens du farmer, aldrig i kamp og kun navneplader på urter. Dine egne indstillinger sættes tilbage bagefter, også efter et crash. Problemet med self-cast fra ForeverLootSparkles er ikke prøvet. |
 | 🆕 | **To priser:** *nu* og *generelt*. Nu er TSM `DBMinBuyout` (eller Auctionators seneste scan). Generelt er TSM `DBMarket`. Begge kilder kan ændres. |
 | 🆕 | Ruteliste med g/t nu, g/t generelt, forskellen i procent, urter i timen og omgangstid. Sortér ved at klikke på kolonnerne. |
 | 🆕 | Filtre: søg på navn eller urt, kun ruter i din zone, skjul ruter uden noget, du kan plukke. |
 | ✅ | Målte runs vises ved siden af gættet, og RouteInk regner ud, hvilken aktiv-andel der passer til målingen. |
 | 🔜 | **Mining:** malm-ruter med samme rangering ud fra GatherMate2's mining-data. |
-| 🔜 | Regn fundsteder ud i spillet fra GatherMate2. Så kan importerede og optagede ruter rangeres uden PowerShell-scriptet. |
+| 🆕 | Fundsteder regnes ud i spillet for din egen kopi af en rute: talt i GatherMate2's data, når det er der, ellers et skøn ud fra ruten, den kom fra (står som skøn på kortet). |
+| 🔜 | Regn fundsteder ud i spillet fra GatherMate2 for importerede og optagede ruter, så de kan rangeres uden PowerShell-scriptet. |
 | 🔜 | Egen pris pr. item, der går forud for TSM og Auctionator. |
 | 💡 | Advarsel, når zonens level ligger langt over dit eget. |
 | 💡 | Brug målte runs til automatisk at justere gættene for hver zone. |
@@ -74,7 +74,8 @@ Status:
 | 🆕 | **Import og eksport som tekst** (`RINK1:`). En rute bliver til en kort streng med linje, waypoints og fundsteder, så den kan rangeres hos modtageren. Flere ruter kan sættes ind på én gang. |
 | 🆕 | Importerede ruter gemmes pr. konto og kan slettes igen. |
 | 🔜 | **Optag en rute i spillet:** rid den, og RouteInk gemmer linjen. |
-| 🔜 | Tegn eller ret en rute direkte på kortet. |
+| 🆕 | **Ret en rute på verdenskortet** (*Edit route* på rutens kort): træk et punkt, klik på et + mellem to punkter for at indsætte et, højreklik for at slette et, og fortryd. Gem lægger resultatet som din egen kopi, "<rute> (mine)", der tegnes i stedet for den indbyggede, som er uændret. Save og Cancel står i en lille bjælke både på kortet og på rutens kort. |
+| 🔜 | Tegn en helt ny rute fra bunden på kortet. |
 | 🔜 | Importér OpenMap-pinkoder (`OMPINS1:`) som rute. |
 
 ## 5. Brugerflade

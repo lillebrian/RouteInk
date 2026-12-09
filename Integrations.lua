@@ -7,6 +7,8 @@
 local _, ns = ...
 local Say = ns.Say
 
+ns.Defaults("openmapNotes", false)   -- also write the route into OpenMap's quill and pins (needs /reload)
+
 --------------------------------------------------------------------------------
 -- OpenMap notes (quill + pins)
 --------------------------------------------------------------------------------
@@ -159,3 +161,30 @@ function ns.ClearTomTom(key)
 	for _, uid in ipairs(uids) do pcall(TomTom.RemoveWaypoint, TomTom, uid) end
 	tomtom[key] = nil
 end
+
+ns.SettingsSection(60, "OpenMap", function(b)
+	local W, C, Say = ns.W, ns.COLORS, ns.Say
+	b.RefreshOn("DRAW_CHANGED")
+	b.Switch("Also write routes into OpenMap's quill and pins",
+		"The way 0.1.0 drew routes. Not needed any more: RouteInk draws on OpenMap's map itself. Shows after /reload.",
+		function() return ns.DB().openmapNotes end,
+		function(v)
+			ns.DB().openmapNotes = v
+			ns.SyncOpenMapNotes()
+			Say("OpenMap's quill and pins %s. Type /reload to see it.", v and "now carry your drawn routes" or "no longer carry RouteInk's routes")
+		end)
+	local status = W.Text(b.parent, "GameFontHighlightSmall", nil, C.desc)
+	local remove = W.Button(b.parent, "Remove them", 120, function()
+		local n = ns.RemoveOpenMapNotes()
+		ns.DB().openmapNotes = false
+		Say("%d RouteInk lines and pins taken out of OpenMap. Type /reload.", n)
+		ns.Fire("DRAW_CHANGED")
+	end, "Take every line and pin RouteInk wrote into OpenMap out again (needs /reload).", "danger")
+	function status:Refresh()
+		local n = ns.OpenMapNoteCount()
+		self:SetText(n > 0 and ("OpenMap has %d lines and pins from RouteInk."):format(n) or "OpenMap has no lines or pins from RouteInk.")
+		remove:SetEnabled(n > 0)
+	end
+	b.Place(status, 20)
+	b.Place(remove, 36)
+end)

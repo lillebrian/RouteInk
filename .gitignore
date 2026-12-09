@@ -1,9 +1,9 @@
-# built zips (tools\pakke.ps1) and the BigWigs packager's work folder
+# built zips (tools\package.ps1) and the BigWigs packager's work folder
 dist/
 .release/
 
 *.bak
 
-# control images drawn on top of other people's route pictures: regenerate them with tools\billede-til-rute.ps1
-ruter/*.webp
-ruter/*.jpg
+# control images drawn on top of other people's route pictures: regenerate them with tools\image-to-route.ps1
+routes/*.webp
+routes/*.jpg

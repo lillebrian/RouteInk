@@ -20,7 +20,7 @@ Undersøgt 9. december 2026, for en Horde-karakter på level 44 på PvP-Horde-re
 - **Afstande:** I yards, ud fra Classic-zonernes størrelse, så små og store zoner kan sammenlignes.
 - **Priser:** Fra TSM's AuctionDB for din realm (PvP-Horde), hentet 9. december kl. 10.18. Det er market value i silver pr. stk.
 - **Tid:** Ridetid er beregnet med 60 % mount (11,2 yards/s) og uden stop.
-- Analysen er gemt i [zone-analyse.ps1](zone-analyse.ps1), og alle tal ligger i [zone-tal.csv](zone-tal.csv).
+- Analysen er gemt i [zone-analysis.ps1](../tools/zone-analysis.ps1), og alle tal ligger i [zone-counts-all.csv](data/zone-counts-all.csv).
 
 **Vigtigt forbehold:** Et spawn-punkt er et sted, hvor urten *kan* stå. Der er ikke en urt på hvert punkt på samme tid. En Wowhead-kommentar fra Classic har talt efter i Desolace: 15 punkter med Gromsblood, højst 3 oppe ad gangen, og 15–20 minutter før en plukket urt kommer igen. Tallene her rangerer zonerne mod hinanden, men de er ikke urter i timen.
 

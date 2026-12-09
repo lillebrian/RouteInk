@@ -54,17 +54,32 @@ function base:CreateLine() return Stub.New("Line") end
 function base:GetMapID() return self._map or 1435 end
 function base:SetMapID(id) self._map = id end
 function base:SetupMenu(fn) self._menu = fn end
-function base:GetChildren() return end
+function base:GetChildren() return unpack(rawget(self, "_kids") or {}) end
 function base:SetFocus() end
-function base:SetParent(p) self._parent = p end
+function base:SetParent(p) Stub.Adopt(self, p) end
 function base:GetParent() return self._parent end
+function base:GetName() return rawget(self, "_name") end
 function base:Click(...) Stub.Run(self, "OnClick", ...) end
 function base:HighlightText() end
 
 function Stub.New(kind, name)
 	local m = Mock(kind, name)
+	rawset(m, "_name", name)
 	for k, v in pairs(base) do rawset(m, k, v) end
 	return m
+end
+
+-- a frame's parent, and the parent's list of children (GetChildren)
+function Stub.Adopt(f, p)
+	local old = rawget(f, "_parent")
+	if old and rawget(old, "_kids") then
+		for i, k in ipairs(old._kids) do if k == f then table.remove(old._kids, i) break end end
+	end
+	rawset(f, "_parent", p)
+	if type(p) == "table" then
+		if not rawget(p, "_kids") then rawset(p, "_kids", {}) end
+		table.insert(p._kids, f)
+	end
 end
 
 function Stub.Run(frame, script, ...)
@@ -93,7 +108,7 @@ function Stub.RunTimers()
 end
 
 function Stub.Install()
-	_G.CreateFrame = function(kind, name) return Stub.New(kind, name) end
+	_G.CreateFrame = function(kind, name, parent) local f = Stub.New(kind, name) Stub.Adopt(f, parent) return f end
 	_G.UIParent = Stub.New("Frame", "UIParent")
 	_G.Minimap = Stub.New("Frame", "Minimap")
 	_G.GameTooltip = Stub.New("Frame", "GameTooltip")
@@ -125,11 +140,18 @@ function Stub.Install()
 		t[k] = function(...) local r = { old(...) } fn(...) return unpack(r) end
 	end
 	_G.geterrorhandler = function() return function(e) error(e, 0) end end
-	_G.GetCVar = function() return "0" end
+	Stub.cvars = {}
+	_G.GetCVar = function(k) return Stub.cvars[k] or "0" end
+	_G.SetCVar = function(k, v) if Stub.cvarLocked then error("locked") end Stub.cvars[k] = tostring(v) end
+	_G.C_CVar = { GetCVar = function(k) return GetCVar(k) end, SetCVar = function(k, v) return SetCVar(k, v) end }
+	_G.UnitGUID = function(u) return u == "softinteract" and Stub.soft and Stub.soft.guid or nil end
+	_G.UnitName = function(u) return u == "softinteract" and Stub.soft and Stub.soft.name or nil end
+	_G.UnitIsUnit = function(a, b) return a == b or (Stub.soft and a:match("^nameplate") and b == "softinteract") or false end
+	_G.C_NamePlate = { GetNamePlateForUnit = function(u) return Stub.soft and Stub.plate or nil end }
 	_G.GetCursorPosition = function() return 0, 0 end
 	_G.GetPlayerFacing = function() return 0 end
 	_G.UnitOnTaxi = function() return false end
-	_G.InCombatLockdown = function() return false end
+	_G.InCombatLockdown = function() return Stub.combat or false end
 	_G.UnitLevel = function() return Stub.level or 60 end
 	_G.GetItemInfo = function(id) return "Item " .. tostring(id) end
 	_G.GetItemInfoInstant = function() return nil end

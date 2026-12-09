@@ -1,0 +1,80 @@
+# RouteInk architecture
+
+How the addon is put together, the rules new code follows, and the refactoring plan that gets the current code there.
+
+## Principles
+
+1. **One owner per piece of state.** Each saved setting and each runtime state belongs to one module. Other modules read it through that module's functions and change it by calling them, never by writing `ns.DB().x` themselves.
+2. **Open for extension, closed for modification.** A new feature is a new file that *registers* itself: its defaults, its settings section, its slash command, its events. Adding a feature must not mean editing Core, Settings, Slash and UI.
+3. **Events between modules, calls into lower layers.** A module may call down the layer list below. Upward or sideways it only fires or listens to events. No cycles.
+4. **Pure logic apart from the WoW API.** Maths (gold per hour, herb choice, route geometry) lives in functions that take plain tables and return plain tables, so they can be tested without the game.
+5. **Every module has a contract test.** `tools/test` checks each module through its public functions and events, independently of the others' order.
+6. **English only** in code, comments, messages and file names.
+
+## Layers
+
+Lower layers never call higher ones.
+
+| Layer | Modules | May use |
+| --- | --- | --- |
+| 0 Kernel | `Core.lua`: namespace, event bus, saved variables, registries | WoW API |
+| 1 Data | `Routes.lua`, herb table, zone table | Kernel |
+| 2 Model (pure) | estimate maths, herb choice, route geometry | Data |
+| 3 Services | prices, runs, map drawing (`WorldMap`, `Minimap`), `Farm`, `Glint`, `Integrations`, `Share`, `Editor` | Model, Data, Kernel |
+| 4 Views | `Widgets`, `UI` pages, settings sections, run window, slash commands | everything below, through public functions and events |
+
+## What the code does today (2026-12-09)
+
+What is good already:
+
+- `Core.lua` is a real kernel: no module depends upward on it, and everything goes through `ns.On` / `ns.Fire`.
+- Features such as `Farm.lua` and `Glint.lua` are small and self-contained, and talk through events (`FARM_CHANGED`, `RUN_CHANGED`).
+- `Widgets.lua` gives one place for the look (`W.Close`, steppers, switches, the accent colour).
+- There is a test harness (`tools/check.ps1`) that loads every file and clicks through the UI.
+
+Where a change today touches more than it should:
+
+| # | Problem | Why it breaks things | Where |
+| --- | --- | --- | --- |
+| A | ~~Core must list every internal event name (`INTERNAL`) and every default (`DEFAULTS`).~~ Fixed in step 1. | Each new feature edits Core; a missing name silently registers a WoW event instead. | `Core.lua` |
+| B | Settings, slash commands and UI write other modules' saved fields directly (`DB().farm.size = ...`, `db.worldmap, db.minimap = on, on`) and then remember to call the right refresh. | Forgetting the refresh leaves the game showing old state; renaming a field breaks four files. | `Settings.lua`, `Slash.lua`, `UI.lua`, `Integrations.lua` |
+| C | `DB().shown` (which routes are drawn) is written by six modules. | No single place decides what "shown" means or fires `SHOWN_CHANGED`. | Core, Estimate, Integrations, Minimap, UI, WorldMap |
+| D | ~~`Settings.lua` hard-codes every section; `Slash.lua` hard-codes every command.~~ Fixed in step 1. | Every feature edits both. | `Settings.lua`, `Slash.lua` |
+| E | `UI.lua` (970 lines) holds four pages, the details card and the run window; `Estimate.lua` (565 lines) mixes price addons, the maths and run tracking. | Hard to change one part without reading all of it; the maths can't be tested apart from the WoW calls. | `UI.lua`, `Estimate.lua` |
+| F | `Editor` and `WorldMap` call each other. | A cycle: neither can change its API alone. | `Editor.lua`, `WorldMap.lua` |
+| G | The tools repeat the zone size table, the herb table and the GatherMate2 parser in 3 to 4 scripts. | A new zone or a parser fix must be made in every copy. | `tools/*.ps1` |
+| H | `tools/test/run.lua` is one 500-line script with shared state. | A test can pass or fail because of an earlier one. | `tools/test` |
+
+## Refactoring plan
+
+Each step keeps `tools/check.ps1` green and can ship on its own. The order puts the cheapest, most protective steps first.
+
+1. **Registries in the kernel (A, D). Done.** `Core.lua` has:
+   - `ns.Defaults(key, table)` and `ns.Upgrade(fn)` for a part's saved settings and their old shapes.
+   - `ns.Event(name)` to declare an internal message. Undeclared names are game events, and declaring late is fine.
+   - `ns.SettingsSection(order, title, build)`. `build(b)` gets a builder with `Switch`, `Row`, `Place`, `Watch` and `RefreshOn`.
+   - `ns.Command({ names, usage, help, order, run })`. `/ri help` is built from these.
+
+   Each part now registers itself:
+   - Farm (defaults, `FARM_CHANGED`, its section, `/ri farm`)
+   - Glint (defaults in one `glint` table, its section)
+   - Integrations (the OpenMap section)
+   - Estimate (defaults, `EST_CHANGED`, `RUN_CHANGED`)
+   - UI (defaults)
+   - Editor (its events)
+
+   Section orders in use are 10, 20, 30 (Settings.lua), 40 (Farm), 50 (Glint) and 60 (OpenMap).
+2. **Owned state with setters (B, C).** Each module exposes `Get`/`Set` for its settings and fires its own change event; `Shown` gets one owner (`ns.SetShown` already exists: make it the only writer). Settings and slash commands call setters only.
+3. **Split the big files (E).** `Estimate.lua` into `Prices.lua`, `Model.lua` (pure), `Runs.lua`; `UI.lua` into `UI/Window.lua`, `UI/Routes.lua`, `UI/Measure.lua`, `UI/Share.lua`, `UI/RunWindow.lua`.
+4. **Break the Editor/WorldMap cycle (F).** WorldMap draws whatever `ns.DrawLayers()` returns; the editor adds a layer and fires an event.
+5. **One tools library (G).** `tools/lib/RouteInk.Tools.psm1` with zone sizes, herb ids, the GatherMate2 parser and the C# helpers; the scripts import it.
+6. **Tests per module (H).** `tools/test/<module>_test.lua`, each with a fresh stub and namespace, run by `check.ps1`.
+
+## Adding a feature (after step 1)
+
+1. New file `Feature.lua`, listed in `RouteInk.toc`.
+2. In it: `ns.Defaults("feature", {...})`, its logic, `ns.SettingsSection(order, build)` if it has settings, `ns.Command(...)` if it has a command, and `ns.On(...)` for the events it reacts to.
+3. A test file `tools/test/feature_test.lua`.
+4. A line in `CHANGELOG.md`.
+
+No other file changes.

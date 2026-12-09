@@ -1,50 +1,50 @@
 ﻿<#
-  billede-til-rute.ps1
-  Laver en farmrute-tegning (fx fra goldgoblin) om til en OpenMap-pin-kode (OMPINS1:)
-  der kan indsaettes i spillet: OpenMap > Pins > Import > "Add the pins".
+  image-to-route.ps1
+  Turns a farming route drawing (e.g. from goldgoblin) into an OpenMap pin code (OMPINS1:)
+  to paste in the game: OpenMap > Pins > Import > "Add the pins".
 
-  Placering paa kortet (vaelg en):
-    -Herb / -Ore  automatisk: ruten tilpasses GatherMate2's fundsteder for den urt/det erz
-    -Ref          to referencepunkter "px,py=zx,zy" (billedpixel = koordinat i spillet)
-    -Crop         billedet er et kendt udsnit af zonekortet
+  Placing it on the map (pick one):
+    -Herb / -Ore  automatic: the route is fitted to GatherMate2's spawn points of that herb or ore
+    -Ref          two reference points "px,py=zx,zy" (image pixel = coordinate in the game)
+    -Crop         the image is a known part of the zone map
 
-  Eksempel:
-    .\billede-til-rute.ps1 -Image firebloom.webp -MapID 1446 -Herb Firebloom -Pins 30
-    .\billede-til-rute.ps1 -Image firebloom.webp -MapID 1446 -Herb Firebloom -Optimize    (gemmes som "Firebloom Opt")
+  Examples:
+    .\image-to-route.ps1 -Image firebloom.webp -MapID 1446 -Herb Firebloom -Pins 30
+    .\image-to-route.ps1 -Image firebloom.webp -MapID 1446 -Herb Firebloom -Optimize    (saved as "Firebloom Opt")
 
-  Uden billede (ruten laegges kun ud fra GatherMate2-fundene, gerne flere urter paa een gang):
-    .\billede-til-rute.ps1 -MapID 1427 -Herb Firebloom                                   (gemmes som "Firebloom Opt")
-    .\billede-til-rute.ps1 -MapID 1435 -Herb "Blindweed,Liferoot,Goldthorn" -Name "Swamp Mix"
+  Without an image (the route is laid out from GatherMate2's spawn points only, several herbs at once if you like):
+    .\image-to-route.ps1 -MapID 1427 -Herb Firebloom                                   (saved as "Firebloom Opt")
+    .\image-to-route.ps1 -MapID 1435 -Herb "Blindweed,Liferoot,Goldthorn" -Name "Swamp Mix"
 #>
 param(
-  [string] $Image = "",                            # tom = ingen billede: ruten laegges kun ud fra fundene
-  [Parameter(Mandatory)] [int]    $MapID,          # uiMapID, fx Tanaris = 1446
-  [string] $Herb = "",                             # GatherMate2-navn, fx Firebloom (flere adskilt med komma)
-  [string] $Ore = "",                              # GatherMate2-navn, fx "Mithril Deposit"
+  [string] $Image = "",                            # empty = no image: the route is laid out from the spawn points only
+  [Parameter(Mandatory)] [int]    $MapID,          # uiMapID, e.g. Tanaris = 1446
+  [string] $Herb = "",                             # GatherMate2 name, e.g. Firebloom (several separated by commas)
+  [string] $Ore = "",                              # GatherMate2 name, e.g. "Mithril Deposit"
   [string] $WoW = "D:\World of Warcraft\_forever_",
   [string] $Name = "",
-  [int]    $Pins = 30,                             # antal waypoints langs ruten
-  [int]    $Color = 3,                             # OpenMap-farve: 1 guld, 2 roed, 3 groen, 4 blaa, 5 lilla
-  [string[]] $Ref = @(),                           # 2 referencepunkter: "px,py=zx,zy" (billedpixel = koordinat i spillet)
-  [int[]]  $Crop = @(),                            # x0,y0,x1,y1 i billedpixels for selve kortet (tom = hele billedet)
-  [int]    $IgnoreAboveY = 0,                      # (valgfri) ignorer omraadet over denne linje i stedet for det fundne banner
-  [int]    $HeaderRight = 530,                     # ... og til venstre for denne x (overskriftens bredde)
-  [switch] $Optimize,                              # ny rute direkte gennem GatherMate2-fundene (kraever -Herb/-Ore)
-  [int]    $MinNodes = 0,                          # -Optimize: mindst saa mange fund paa ruten (0 = som billedets rute)
-  [string] $Out = "",                              # mappe til resultater (standard: ved siden af billedet)
-  [double] $Radius = 0.02,                         # -Optimize: klyngeradius, andel af kortets bredde
-  [double] $Far = 3,                               # -Optimize: stykker over Far*Radius fra fund (og billedets rute) koster ekstra
-  [double] $Penalty = 3,                           # -Optimize: ... saa mange gange deres laengde
-  [double] $LandFar = 0,                           # -Optimize: stykker over LandFar*Radius fra ALLE urter i zonen (vand, bjerg) koster ogsaa ekstra; 0 = fra
-  [int]    $Smooth = 2,                            # -Optimize: runder hjoerne-afrunding (Chaikin)
-  [switch] $NoWrite                                # skriv ikke ruten ind i RouteInk (til sweep.ps1)
+  [int]    $Pins = 30,                             # number of waypoints along the route
+  [int]    $Color = 3,                             # OpenMap colour: 1 gold, 2 red, 3 green, 4 blue, 5 purple
+  [string[]] $Ref = @(),                           # 2 reference points: "px,py=zx,zy" (image pixel = coordinate in the game)
+  [int[]]  $Crop = @(),                            # x0,y0,x1,y1 in image pixels of the map itself (empty = the whole image)
+  [int]    $IgnoreAboveY = 0,                      # (optional) ignore the area above this line instead of the banner found
+  [int]    $HeaderRight = 530,                     # ... and left of this x (the heading's width)
+  [switch] $Optimize,                              # a new route straight through GatherMate2's spawn points (needs -Herb/-Ore)
+  [int]    $MinNodes = 0,                          # -Optimize: at least this many spawn points on the route (0 = as many as the image's route)
+  [string] $Out = "",                              # folder for the results (default: next to the image)
+  [double] $Radius = 0.02,                         # -Optimize: cluster radius, as a share of the map's width
+  [double] $Far = 3,                               # -Optimize: stretches over Far*Radius from spawn points (and the image's route) cost extra
+  [double] $Penalty = 3,                           # -Optimize: ... this many times their length
+  [double] $LandFar = 0,                           # -Optimize: stretches over LandFar*Radius from ALL herbs in the zone (water, mountains) cost extra too; 0 = off
+  [int]    $Smooth = 2,                            # -Optimize: rounds of corner rounding (Chaikin)
+  [switch] $NoWrite                                # do not write the route into RouteInk (for sweep.ps1)
 )
 
 Add-Type -AssemblyName PresentationCore, WindowsBase, System.Drawing
 Add-Type -TypeDefinition @"
 using System; using System.Collections.Generic;
 public static class RouteTrace {
-  // groen streg: tydeligt groen, ikke gul/brun sand
+  // green stroke: clearly green, not yellow or brown sand
   public static bool Hidden(int x, int y, int by0, int by1, int bx1, int lp) { return by0 >= 0 && ((y >= by0 && y <= by1 && x <= bx1) || (lp > 0 && x <= 115 && y >= by0 - lp && y <= by1 + lp)); }
   public static bool[,] Mask(byte[] bgr, int w, int h, int stride, int by0, int by1, int bx1, int lp) {
     var m = new bool[w, h];
@@ -56,7 +56,7 @@ public static class RouteTrace {
   }
   static int N(bool[,] m, int x, int y) { int w = m.GetLength(0), h = m.GetLength(1);
     return (x < 0 || y < 0 || x >= w || y >= h) ? 0 : (m[x, y] ? 1 : 0); }
-  // Zhang-Suen udtynding til 1 pixel bred linje
+  // Zhang-Suen thinning to a line 1 pixel wide
   public static void Thin(bool[,] m) {
     int w = m.GetLength(0), h = m.GetLength(1); bool changed = true; var del = new List<int>();
     while (changed) { changed = false;
@@ -71,12 +71,12 @@ public static class RouteTrace {
   }
   static readonly int[] DX = {1,0,-1,0,1,-1,-1,1}, DY = {0,1,0,-1,1,1,-1,-1};
   static int Deg(bool[,] m, int x, int y) { int d = 0; for (int k = 0; k < 8; k++) d += N(m, x+DX[k], y+DY[k]); return d; }
-  // fjern smaa udloebere (spurs) fra udtyndingen
+  // remove small spurs left by the thinning
   public static void Prune(bool[,] m, int rounds) { int w = m.GetLength(0), h = m.GetLength(1);
     for (int r = 0; r < rounds; r++) { var ends = new List<int>();
       for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (m[x, y] && Deg(m, x, y) <= 1) ends.Add(y * w + x);
       if (ends.Count == 0) break; foreach (int k in ends) m[k % w, k / w] = false; } }
-  // goldgoblins banner: et 42 px hoejt moerkt baand (med logo over og under); { y0, y1, x1 } eller null
+  // goldgoblin's banner: a dark band 42 px high (with a logo above and below); { y0, y1, x1 } or null
   public static int[] Banner(byte[] p, int w, int h, int stride) {
     var dark = new double[h];
     for (int y = 0; y < h; y++) { int n = 0; for (int x = 330; x < 520 && x < w; x++) { int i = y*stride + x*4;
@@ -84,13 +84,13 @@ public static class RouteTrace {
     int bestY = -1; double best = 0;
     for (int y = 0; y + 42 <= h; y++) { double s = 0; for (int k = 0; k < 42; k++) s += dark[y+k]; s /= 42; if (s > best) { best = s; bestY = y; } }
     if (best < 0.55) return null;
-    // hvor langt til hoejre baandet gaar
+    // how far right the band goes
     int x1 = 520;
     for (int x = 520; x < w; x++) { int n = 0; for (int k = 0; k < 42; k++) { int i = (bestY+k)*stride + x*4;
       if (Math.Max(p[i], Math.Max(p[i+1], p[i+2])) < 70) n++; } if (n > 25) x1 = x; else if (x - x1 > 12) break; }
     return new[]{ Math.Max(0, bestY - 12), Math.Min(h - 1, bestY + 42 + 12), Math.Min(w - 1, x1 + 6), 28 };
   }
-  // et stykke fulgt helt: dybde-foerst, med tilbagegang ad samme vej ved forgreninger, til alle pixels er besoegt
+  // one piece followed all the way: depth first, going back the same way at forks, until every pixel is visited
   static List<int[]> Walk(bool[,] m, int[,] comp, int id, int size, int sx, int sy) {
     int w = m.GetLength(0), h = m.GetLength(1); var seen = new bool[w, h]; var path = new List<int[]>();
     var st = new Stack<int[]>(); st.Push(new[]{sx, sy}); seen[sx, sy] = true; path.Add(new[]{sx, sy}); int left = size - 1;
@@ -103,7 +103,7 @@ public static class RouteTrace {
   static double D(int[] a, int[] b) { return Math.Sqrt((a[0]-b[0])*(a[0]-b[0]) + (a[1]-b[1])*(a[1]-b[1])); }
   static void Bridge(List<int[]> path, int[] a, int[] b) { int n = (int)Math.Ceiling(D(a, b));
     for (int k = 1; k < n; k++) path.Add(new[]{ (int)Math.Round(a[0] + (b[0]-a[0]) * (double)k / n), (int)Math.Round(a[1] + (b[1]-a[1]) * (double)k / n) }); }
-  // hele ruten: alle stykker (fx klippet af banneret) fulgt og sat sammen med rette linjer over hullerne
+  // the whole route: every piece (e.g. cut by the banner) followed and joined with straight lines over the gaps
   public static List<int[]> Trace(bool[,] m, int maxGap, out bool closed) { int w = m.GetLength(0), h = m.GetLength(1);
     var comp = new int[w, h]; int id = 0; var pieces = new List<List<int[]>>(); var loops = new List<bool>();
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { if (!m[x, y] || comp[x, y] != 0) continue;
@@ -136,18 +136,18 @@ public static class RouteTrace {
 }
 "@
 
-if (-not $Image) { if (-not ($Herb -or $Ore)) { throw "Uden -Image skal der vaere -Herb eller -Ore." }; $Optimize = [switch]$true }
-if (-not $Name) { $Name = if ($Herb) { ($Herb -split '\s*,\s*') -join ' + ' } elseif ($Ore) { $Ore } else { "Rute" }; if ($Optimize) { $Name += " Opt" } }
+if (-not $Image) { if (-not ($Herb -or $Ore)) { throw "Without -Image, pass -Herb or -Ore." }; $Optimize = [switch]$true }
+if (-not $Name) { $Name = if ($Herb) { ($Herb -split '\s*,\s*') -join ' + ' } elseif ($Ore) { $Ore } else { "Route" }; if ($Optimize) { $Name += " Opt" } }
 $GMFIT = @'
 using System; using System.Collections.Generic;
 public static class GmFit {
-  // afstand (px) fra hver billedpixel til naermeste rutepixel (BFS-afstandskort, 8-naboer ~ chamfer)
+  // distance (px) from every image pixel to the nearest route pixel (BFS distance map, 8 neighbours ~ chamfer)
   public static float[] DistMap(List<int[]> path, int w, int h) {
     var d = new float[w * h]; for (int i = 0; i < d.Length; i++) d[i] = 1e9f;
     var q = new Queue<int>();
     foreach (var p in path) { int k = p[1] * w + p[0]; d[k] = 0; q.Enqueue(k); }
     int[] dx = {1,-1,0,0,1,1,-1,-1}, dy = {0,0,1,-1,1,-1,1,-1}; float[] c = {1,1,1,1,1.414f,1.414f,1.414f,1.414f};
-    // to gennemloeb (chamfer) giver god tilnaermelse
+    // two passes (chamfer) give a good approximation
     for (int pass = 0; pass < 2; pass++) {
       for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int k = y*w+x;
         if (x > 0) d[k] = Math.Min(d[k], d[k-1] + 1); if (y > 0) d[k] = Math.Min(d[k], d[k-w] + 1);
@@ -157,8 +157,8 @@ public static class GmFit {
         if (x < w-1 && y < h-1) d[k] = Math.Min(d[k], d[k+w+1] + 1.414f); if (x > 0 && y < h-1) d[k] = Math.Min(d[k], d[k+w-1] + 1.414f); } }
     return d; }
 
-  // score for en placering: px = ox + u*sx, py = oy + v*sy
-  // sigma i zone-enheder (fx 0.012 ~ 1.2 % af zonen), saa scoren ikke beloenner at krympe ruten
+  // score of a placement: px = ox + u*sx, py = oy + v*sy
+  // sigma in zone units (e.g. 0.012 ~ 1.2 % of the zone), so the score does not reward shrinking the route
   public static float[] Land; public static int BY0 = -1, BY1 = -1, BX1 = -1;
   public static double Score(float[] dist, int w, int h, double[] nu, double[] nv, double[] ru, double[] rv,
                              double ox, double oy, double sx, double sy, double sigma) {
@@ -168,7 +168,7 @@ public static class GmFit {
       if (x < 0 || y < 0 || x >= w || y >= h) continue;
       double dz = dist[y * w + x] / pxPerZone; sNodes += Math.Exp(-dz * dz / s2); if (Land != null) sNodes += 0.6 * (Land[y * w + x] - 0.5); }
     for (int i = 0; i < nu.Length; i++) { int x = (int)(ox + nu[i] * sx), y = (int)(oy + nv[i] * sy); if (x < 0 || y < 0 || x >= w || y >= h) sNodes -= 0.3; }
-    // ruten skal ogsaa ligge ved fund: for hvert rutepunkt, afstand til naermeste fund (i zone-enheder)
+    // the route must also lie near spawn points: for each route point, the distance to the nearest one (zone units)
     double sRoute = 0;
     for (int j = 0; j < ru.Length; j++) {
       double u = (ru[j] - ox) / sx, v = (rv[j] - oy) / sy, best = 1e9;
@@ -176,7 +176,7 @@ public static class GmFit {
       sRoute += Math.Exp(-best / (2 * s2)); }
     return sNodes / nu.Length + sRoute / ru.Length; }
 
-  // groft gitter, saa finere omkring det bedste
+  // a coarse grid, then finer around the best
   public static double[] Search(float[] dist, int w, int h, double[] nu, double[] nv, double[] ru, double[] rv,
                                 double sMin, double sMax, double aspect, double sigma) {
     double best = -1; double[] r = new double[5];
@@ -199,7 +199,7 @@ public static class GmFit {
 }
 
 public static class LandMap {
-  // sand (lav maetning, lys, varm) + selve ruten = 1, ellers 0; ukendt (overskrift) = 0.5; udglattet
+  // sand (low saturation, light, warm) + the route itself = 1, else 0; unknown (heading) = 0.5; smoothed
   public static float[] Build(byte[] p, int w, int h, int stride, int by0, int by1, int bx1, int lp) {
     var m = new float[w * h];
     for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { int i = y * stride + x * 4; int b = p[i], g = p[i+1], r = p[i+2];
@@ -214,13 +214,13 @@ public static class LandMap {
     return o; } }
 
 public static class OptRoute {
-  // ny rute direkte gennem fundene: klynger -> rundtur (2-opt) -> fjern klynger der koster mere vej end de giver fund
-  // alt i billedpixels (ensartet skala). seedDist = afstand til billedets rute, nodeDist = afstand til naermeste fund:
-  // stykker der er langt fra begge (fx bjerge/hav uden fund) koster ekstra, saa ruten holder sig hvor man kan gaa
+  // a new route straight through the spawn points: clusters -> loop (2-opt) -> drop clusters that cost more yards than they give
+  // all in image pixels (one scale). seedDist = distance to the image's route, nodeDist = distance to the nearest spawn point:
+  // stretches far from both (e.g. mountains or sea without spawn points) cost extra, so the route stays where you can go
   public static int Clusters, Kept, Weight;
-  // Far: stykker laengere end Far*R fra baade fund og billedets rute koster ekstra (Penalty gange deres laengde).
-  // LandDist/LandFar: afstand til naermeste fund af ALLE urter i zonen; stykker laengere end LandFar*R derfra er
-  // naesten altid vand eller bjerg (der vokser intet), og koster ogsaa ekstra. LandFar = 0: slaaet fra.
+  // Far: stretches further than Far*R from both spawn points and the image's route cost extra (Penalty times their length).
+  // LandDist/LandFar: distance to the nearest spawn point of ANY herb in the zone; stretches further than LandFar*R from it are
+  // nearly always water or mountains (nothing grows there), and cost extra too. LandFar = 0: off.
   public static double Far = 3, Penalty = 3, LandFar = 0; public static int Smooth = 2; public static float[] LandDist;
   static double[] cx, cy; static int[] cw; static double[,] C;
   static double Edge(float[] seedDist, float[] nodeDist, int w, int h, double x0, double y0, double x1, double y1, double R) {
@@ -238,7 +238,7 @@ public static class OptRoute {
       for (int i = 0; i < n - 1; i++) for (int j = i + 2; j < n; j++) { if (i == 0 && j == n - 1) continue;
         int a = t[i], b = t[i+1], c = t[j], d = t[(j+1) % n];
         if (C[a,c] + C[b,d] < C[a,b] + C[c,d] - 1e-6) { t.Reverse(i + 1, j - i); imp = true; } } }
-    // or-opt: flyt en enkelt klynge til et bedre sted
+    // or-opt: move a single cluster to a better place
     imp = true; while (imp && n > 3) { imp = false;
       for (int i = 0; i < n; i++) { int p = t[(i-1+n)%n], c = t[i], q = t[(i+1)%n]; double gain = C[p,c] + C[c,q] - C[p,q];
         int bj = -1; double bc = gain - 1e-6;
@@ -247,7 +247,7 @@ public static class OptRoute {
         if (bj >= 0) { int a = t[bj]; t.RemoveAt(i); t.Insert(t.IndexOf(a) + 1, c); imp = true; break; } } } }
   public static List<int[]> Run(double[] nx, double[] ny, float[] seedDist, float[] nodeDist, int w, int h, double R, int minNodes) {
     int N = nx.Length; var used = new bool[N]; var lx = new List<double>(); var ly = new List<double>(); var lw = new List<int>();
-    // klynger: gentag "punktet med flest ubrugte naboer inden for R" -> klyngens midte
+    // clusters: repeat "the point with the most unused neighbours within R" -> the cluster's middle
     while (true) { int bi = -1, bc = 0;
       for (int i = 0; i < N; i++) { if (used[i]) continue; int c = 0;
         for (int j = 0; j < N; j++) if (!used[j] && (nx[i]-nx[j])*(nx[i]-nx[j]) + (ny[i]-ny[j])*(ny[i]-ny[j]) <= R*R) c++;
@@ -258,17 +258,17 @@ public static class OptRoute {
     cx = lx.ToArray(); cy = ly.ToArray(); cw = lw.ToArray(); int K = cx.Length; Clusters = K;
     C = new double[K, K];
     for (int i = 0; i < K; i++) for (int j = i + 1; j < K; j++) C[i,j] = C[j,i] = Edge(seedDist, nodeDist, w, h, cx[i], cy[i], cx[j], cy[j], R);
-    // rundtur gennem alle klynger: naermeste nabo fra den tungeste, saa 2-opt
+    // a loop through every cluster: nearest neighbour from the heaviest, then 2-opt
     var t = new List<int>(); var inT = new bool[K]; int cur = 0; for (int i = 1; i < K; i++) if (cw[i] > cw[cur]) cur = i;
     t.Add(cur); inT[cur] = true;
     while (t.Count < K) { int nb = -1; for (int j = 0; j < K; j++) if (!inT[j] && (nb < 0 || C[cur,j] < C[cur,nb])) nb = j; t.Add(nb); inT[nb] = true; cur = nb; }
     TwoOpt(t);
-    // skiftevis: fjern den klynge hvor vej-besparelse pr. fund er stoerst, og saet fjernede klynger ind igen hvis de betaler sig
+    // in turn: drop the cluster that saves the most yards per spawn point, and put dropped ones back if they pay
     for (int round = 0; round < 50; round++) { bool changed = false;
       while (t.Count > 3) { double L = Len(t); int Wt = W(t); int bi = -1; double br = 0;
         for (int i = 0; i < t.Count; i++) { int n = t.Count, p = t[(i-1+n)%n], c = t[i], q = t[(i+1)%n];
           double save = C[p,c] + C[c,q] - C[p,q]; if (Wt - cw[c] < minNodes) continue;
-          // kun hvis ruten bliver mere effektiv (flere fund pr. laengde)
+          // only if the route gets more efficient (more spawn points per length)
           if ((Wt - cw[c]) / (L - save) <= Wt / L) continue; double r = save / cw[c]; if (r > br) { br = r; bi = i; } }
         if (bi < 0) break; inT[t[bi]] = false; t.RemoveAt(bi); changed = true; }
       { double L = Len(t); int Wt = W(t);
@@ -277,9 +277,9 @@ public static class OptRoute {
           if (bj >= 0 && (Wt + cw[c]) / (L + bc) > Wt / L * 1.0001) { t.Insert(bj + 1, c); inT[c] = true; L += bc; Wt += cw[c]; changed = true; } } }
       TwoOpt(t); if (!changed) break; }
     Kept = t.Count; Weight = W(t);
-    // taet linje i hele pixels, lukket
+    // a dense line in whole pixels, closed
     var px = new List<double>(); var py = new List<double>(); foreach (int i in t) { px.Add(cx[i]); py.Add(cy[i]); }
-    // to runder Chaikin: runde hjoerner i stedet for savtakker (ruten gaar stadig taet forbi hver klynge)
+    // two rounds of Chaikin: round corners instead of jagged ones (the route still passes close to every cluster)
     for (int it = 0; it < Smooth; it++) { var qx = new List<double>(); var qy = new List<double>(); int n = px.Count;
       for (int i = 0; i < n; i++) { int j = (i+1) % n;
         qx.Add(0.75*px[i] + 0.25*px[j]); qy.Add(0.75*py[i] + 0.25*py[j]); qx.Add(0.25*px[i] + 0.75*px[j]); qy.Add(0.25*py[i] + 0.75*py[j]); }
@@ -298,27 +298,27 @@ $src = New-Object System.Windows.Media.Imaging.FormatConvertedBitmap($dec.Frames
 $w = $src.PixelWidth; $h = $src.PixelHeight; $stride = $w * 4
 $px = New-Object byte[] ($stride * $h); $src.CopyPixels($px, $stride, 0)
 
-# banneret (logo + overskrift) findes selv; -IgnoreAboveY/-HeaderRight tvinger et omraade oeverst til venstre i stedet
+# the banner (logo + heading) is found by itself; -IgnoreAboveY/-HeaderRight force an area at the top left instead
 if ($IgnoreAboveY -gt 0) { $banner = @(0, $IgnoreAboveY, $HeaderRight, 0) } else { $banner = [RouteTrace]::Banner($px, $w, $h, $stride) }
-if (-not $banner) { $banner = @(-1, -1, -1, 0) } else { "Banner ignoreret: y {0}-{1}, x 0-{2}" -f $banner[0], $banner[1], $banner[2] }
+if (-not $banner) { $banner = @(-1, -1, -1, 0) } else { "Banner ignored: y {0}-{1}, x 0-{2}" -f $banner[0], $banner[1], $banner[2] }
 $mask = [RouteTrace]::Mask($px, $w, $h, $stride, $banner[0], $banner[1], $banner[2], $banner[3])
 [RouteTrace]::Thin($mask)
 [RouteTrace]::Prune($mask, 12)
 $closed = $false
 $path = [RouteTrace]::Trace($mask, 160, [ref]$closed)
-if ($path.Count -lt 20) { throw "Fandt ingen groen rute i billedet ($($path.Count) punkter)." }
+if ($path.Count -lt 20) { throw "No green route found in the image ($($path.Count) points)." }
 } else {
-  # intet billede: et tomt "kort" i zonekortets format (1002 x 668, samme skala paa begge leder)
+  # no image: an empty "map" in the zone map's format (1002 x 668, the same scale both ways)
   if (-not $Out) { $Out = (Get-Location).Path }
   $w = 1002; $h = 668; $closed = $true; $path = $null
 }
 
-# fundsteder fra GatherMate2 (data-addon + egne fund), zonekoordinater 0..1
+# spawn points from GatherMate2 (data addon + your own finds), zone coordinates 0..1
 function Get-Nodes([string]$kind, [string]$nodeName) {
   $gm = Join-Path $WoW 'Interface\AddOns\GatherMate2'
   $const = Get-Content (Join-Path $gm 'Constants.lua') -Raw
   $m = [regex]::Match($const, '\["' + [regex]::Escape($nodeName) + '"\]\s*=\s*(?:\{\s*id\s*=\s*)?(\d+)')
-  if (-not $m.Success) { throw "GatherMate2 kender ikke '$nodeName' (se navnene i GatherMate2\Constants.lua)." }
+  if (-not $m.Success) { throw "GatherMate2 does not know '$nodeName' (see the names in GatherMate2\Constants.lua)." }
   $id = $m.Groups[1].Value
   $files = @((Join-Path $WoW "Interface\AddOns\GatherMate2_Data\Forever\$(if ($kind -eq 'herb') {'HerbalismData'} else {'MiningData'}).lua"))
   $files += Get-ChildItem (Join-Path $WoW 'WTF\Account\*\SavedVariables\GatherMate2.lua') -ErrorAction SilentlyContinue | ForEach-Object FullName
@@ -335,11 +335,11 @@ function Get-Nodes([string]$kind, [string]$nodeName) {
       if ($inZone -and $l -match "\[(\d+)\] = $id,") { $c = [int64]$matches[1]
         $key = [math]::Floor($c / 100); if ($seen[$key]) { continue }; $seen[$key] = 1
         $nodes.Add(@(([math]::Floor($c / 1e6) / 1e4), ([math]::Floor(($c % 1e6) / 100) / 1e4))) } } }
-  if ($nodes.Count -lt 10) { throw "For faa fundsteder for '$nodeName' paa kort $MapID ($($nodes.Count))." }
+  if ($nodes.Count -lt 10) { throw "Too few spawn points of '$nodeName' on map $MapID ($($nodes.Count))." }
   return ,$nodes
 }
 
-# alle urte-fundsteder paa kortet, uanset urt: hvor der vokser noget, er der land (til -LandFar)
+# every herb spawn point on the map, whatever the herb: where something grows, there is land (for -LandFar)
 function Get-AllNodes {
   $files = @((Join-Path $WoW 'Interface\AddOns\GatherMate2_Data\Forever\HerbalismData.lua'))
   $files += Get-ChildItem (Join-Path $WoW 'WTF\Account\*\SavedVariables\GatherMate2.lua') -ErrorAction SilentlyContinue | ForEach-Object FullName
@@ -358,14 +358,14 @@ function Get-AllNodes {
   return ,$all
 }
 
-# billedpixel -> zonekoordinat (0..1)
+# image pixel -> zone coordinate (0..1)
 $nodes = $null; $nodeKind = New-Object System.Collections.Generic.List[int]
 $kinds = @(if ($Herb) { $Herb -split '\s*,\s*' | Where-Object { $_ } } elseif ($Ore) { $Ore -split '\s*,\s*' | Where-Object { $_ } })
 if ($kinds.Count) {
   $nodes = New-Object System.Collections.Generic.List[double[]]
   for ($ki = 0; $ki -lt $kinds.Count; $ki++) { $got = Get-Nodes $(if ($Herb) {'herb'} else {'ore'}) $kinds[$ki]
     foreach ($nd in $got) { $nodes.Add($nd); $nodeKind.Add($ki) }
-    if ($kinds.Count -gt 1) { "  {0}: {1} fundsteder" -f $kinds[$ki], $got.Count } }
+    if ($kinds.Count -gt 1) { "  {0}: {1} spawn points" -f $kinds[$ki], $got.Count } }
   Add-Type -TypeDefinition @"
 $GMFIT
 "@
@@ -373,7 +373,7 @@ $GMFIT
 if ($nodes -and -not $Image) {
   $fox = 0.0; $foy = 0.0; $fsx = [double]$w; $fsy = [double]$h
   function ToZone($p) { [pscustomobject]@{ x = ($p[0] - $fox) / $fsx; y = ($p[1] - $foy) / $fsy } }
-  $dist = [GmFit]::DistMap((New-Object 'System.Collections.Generic.List[int[]]'), $w, $h)   # ingen billedrute
+  $dist = [GmFit]::DistMap((New-Object 'System.Collections.Generic.List[int[]]'), $w, $h)   # no route from an image
   $calibrated = $true
 } elseif ($nodes) {
   $nu = [double[]]($nodes | ForEach-Object { $_[0] }); $nv = [double[]]($nodes | ForEach-Object { $_[1] })
@@ -382,21 +382,21 @@ if ($nodes -and -not $Image) {
   $dist = [GmFit]::DistMap($path, $w, $h)
   [GmFit]::Land = [LandMap]::Build($px, $w, $h, $stride, $banner[0], $banner[1], $banner[2], $banner[3])
   [GmFit]::BY0 = $banner[0]; [GmFit]::BY1 = $banner[1]; [GmFit]::BX1 = $banner[2]
-  "Tilpasser ruten til $($nodes.Count) fundsteder fra GatherMate2 ..."
+  "Fitting the route to $($nodes.Count) spawn points from GatherMate2 ..."
   $fit = [GmFit]::Search($dist, $w, $h, $nu, $nv, $ru.ToArray(), $rv.ToArray(), 300, 1400, (668.0 / 1002.0), 0.012)
   $fox, $foy, $fsx, $fsy = $fit[0], $fit[1], $fit[2], $fit[3]
   function ToZone($p) { [pscustomobject]@{ x = ($p[0] - $fox) / $fsx; y = ($p[1] - $foy) / $fsy } }
   $near = 0; foreach ($nd in $nodes) { $x = [int]($fox + $nd[0] * $fsx); $y = [int]($foy + $nd[1] * $fsy)
     if ($x -ge 0 -and $y -ge 0 -and $x -lt $w -and $y -lt $h -and $dist[$y * $w + $x] / $fsx -lt 0.02) { $near++ } }
-  "Billedet -> zone: x = (px - {3:0.0}) / {4:0.0}, y = (py - {5:0.0}) / {6:0.0}" -f 0,0,0,$fox,$fsx,$foy,$fsy
-  "Placering: {0} af {1} fundsteder ligger inden for 2 % af zonen fra ruten (score {2:0.000})" -f $near, $nodes.Count, $fit[4]
+  "Image -> zone: x = (px - {3:0.0}) / {4:0.0}, y = (py - {5:0.0}) / {6:0.0}" -f 0,0,0,$fox,$fsx,$foy,$fsy
+  "Placement: {0} of {1} spawn points lie within 2 % of the zone from the route (score {2:0.000})" -f $near, $nodes.Count, $fit[4]
   $calibrated = $true
 } elseif ($Ref.Count -eq 2) {
-  # to referencepunkter "px,py=zx,zy" (zx,zy som i spillet, fx 51.5,28.0)
+  # two reference points "px,py=zx,zy" (zx,zy as in the game, e.g. 51.5,28.0)
   $r = @()
   foreach ($s in $Ref) {
     $n = @($s -split '[=,]' | ForEach-Object { [double]::Parse($_.Trim(), [Globalization.CultureInfo]::InvariantCulture) })
-    if ($n.Count -ne 4) { throw "Referencepunkt skal se ud som 'px,py=zx,zy', fik: $s" }
+    if ($n.Count -ne 4) { throw "A reference point must look like 'px,py=zx,zy', got: $s" }
     $r += ,@($n[0], $n[1], ($n[2] / 100), ($n[3] / 100)) }
   $kx = ($r[1][2] - $r[0][2]) / ($r[1][0] - $r[0][0]); $ky = ($r[1][3] - $r[0][3]) / ($r[1][1] - $r[0][1])
   function ToZone($p) { [pscustomobject]@{ x = $r[0][2] + ($p[0] - $r[0][0]) * $kx; y = $r[0][3] + ($p[1] - $r[0][1]) * $ky } }
@@ -407,14 +407,14 @@ if ($nodes -and -not $Image) {
   $calibrated = $Crop.Count -eq 4
 }
 
-# lukket rute? (enderne moedes)
-# ($closed: fra Trace)
+# a closed route? (the ends meet)
+# ($closed: from Trace)
 
-# -Optimize: billedets rute bruges kun til at finde zonen og som "her kan man gaa"; selve ruten laegges gennem fundene
+# -Optimize: the image's route is only used to place it in the zone and as "you can go here"; the route itself goes through the spawn points
 if ($Optimize) {
-  if (-not $nodes) { throw "-Optimize kraever -Herb eller -Ore (fundene fra GatherMate2)." }
+  if (-not $nodes) { throw "-Optimize needs -Herb or -Ore (the spawn points from GatherMate2)." }
   $imgLen = 0.0; if ($path) { for ($i = 1; $i -lt $path.Count; $i++) { $imgLen += [math]::Sqrt([math]::Pow($path[$i][0]-$path[$i-1][0],2) + [math]::Pow($path[$i][1]-$path[$i-1][1],2)) } }
-  # uden billede: mindst 60 % af fundene skal med (de fjerneste/dyreste udelades)
+  # without an image: at least 60 % of the spawn points must be on it (the furthest or costliest are left out)
   $imgNear = if ($Image) { $near } else { [int][math]::Ceiling(0.6 * $nodes.Count) }
   $ox = New-Object System.Collections.Generic.List[double]; $oy = New-Object System.Collections.Generic.List[double]
   $nodePts = New-Object 'System.Collections.Generic.List[int[]]'
@@ -435,20 +435,20 @@ if ($Optimize) {
   $near = 0; foreach ($nd in $nodes) { $x = [int]($fox + $nd[0] * $fsx); $y = [int]($foy + $nd[1] * $fsy)
     if ($x -ge 0 -and $y -ge 0 -and $x -lt $w -and $y -lt $h -and $dist[$y * $w + $x] / $fsx -lt 0.02) { $near++ } }
   $optLen = 0.0; for ($i = 1; $i -lt $path.Count; $i++) { $optLen += [math]::Sqrt([math]::Pow($path[$i][0]-$path[$i-1][0],2) + [math]::Pow($path[$i][1]-$path[$i-1][1],2)) }
-  "Optimeret: {0} klynger af fund, {1} med paa ruten" -f [OptRoute]::Clusters, [OptRoute]::Kept
-  if ($Image) { "  Billedets rute:  {0,4} fund paa {1,5:0} px  = {2:0.0} fund pr. 100 px" -f $imgNear, $imgLen, (100 * $imgNear / $imgLen) }
-  else { "  Alle fund:       {0,4}  (mindst {1} skal med)" -f $nodes.Count, $imgNear }
-  "  Optimeret rute:  {0,4} fund paa {1,5:0} px  = {2:0.0} fund pr. 100 px" -f $near, $optLen, (100 * $near / $optLen)
+  "Optimized: {0} clusters of spawn points, {1} on the route" -f [OptRoute]::Clusters, [OptRoute]::Kept
+  if ($Image) { "  Image's route:   {0,4} spawn points on {1,5:0} px  = {2:0.0} per 100 px" -f $imgNear, $imgLen, (100 * $imgNear / $imgLen) }
+  else { "  All spawn points: {0,4}  (at least {1} on the route)" -f $nodes.Count, $imgNear }
+  "  Optimized route: {0,4} spawn points on {1,5:0} px  = {2:0.0} per 100 px" -f $near, $optLen, (100 * $near / $optLen)
 }
 
-# jaevnt fordelte waypoints langs ruten
+# waypoints spread evenly along the route
 $cum = @(0.0); for ($i = 1; $i -lt $path.Count; $i++) {
   $cum += $cum[-1] + [math]::Sqrt([math]::Pow($path[$i][0]-$path[$i-1][0],2) + [math]::Pow($path[$i][1]-$path[$i-1][1],2)) }
 $total = $cum[-1]; $n = [math]::Max(2, $Pins); $step = if ($closed) { $total / $n } else { $total / ($n - 1) }
 $wp = @(); $j = 0
 for ($k = 0; $k -lt $n; $k++) { $t = $k * $step; while ($j -lt $cum.Count - 1 -and $cum[$j] -lt $t) { $j++ }; $wp += ,$path[$j] }
 
-# begynd ved punktet naermest Gadgetzan-hjoernet? Nej: generelt ved det oeverste punkt (nemt at finde)
+# start at the topmost point (easy to find)
 $top = 0; for ($k = 1; $k -lt $wp.Count; $k++) { if ($wp[$k][1] -lt $wp[$top][1]) { $top = $k } }
 if ($closed) { $wp = @($wp[$top..($wp.Count-1)]) + @(if ($top -gt 0) { $wp[0..($top-1)] }) }
 
@@ -457,16 +457,17 @@ $parts = for ($k = 0; $k -lt $wp.Count; $k++) {
   "{0},{1},{2},{3},{4} {5}/{6}" -f $MapID, $z.x.ToString('0.0000', [Globalization.CultureInfo]::InvariantCulture),
     $z.y.ToString('0.0000', [Globalization.CultureInfo]::InvariantCulture), $Color, $Name, ($k+1), $wp.Count }
 $code = "OMPINS1:" + ($parts -join ";")
+New-Item -ItemType Directory -Force $Out | Out-Null
 $base = Join-Path $Out ($Name -replace '[^\w-]', '_')
 Set-Content -Path "$base-openmap-pins.txt" -Value $code -Encoding ascii
 
-# hele linjen (til en senere tegne-addon): hver ~4. pixel som zonekoordinater
+# the whole line (for a drawing addon): every ~4th pixel as zone coordinates
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $line = for ($i = 0; $i -lt $path.Count; $i += 4) { $z = ToZone $path[$i]
   $z.x.ToString('0.0000', $inv) + "," + $z.y.ToString('0.0000', $inv) }
-Set-Content -Path "$base-linje.txt" -Value ("$MapID|" + ($line -join ";")) -Encoding ascii
+Set-Content -Path "$base-line.txt" -Value ("$MapID|" + ($line -join ";")) -Encoding ascii
 
-# ruten skrevet ind i addon'en RouteInk (Interface\AddOns\RouteInk\Routes.lua): /routeink draw <navn> i spillet
+# the route written into the RouteInk addon (Interface\AddOns\RouteInk\Routes.lua): /routeink draw <name> in the game
 $rtDir = Join-Path $WoW 'Interface\AddOns\RouteInk'
 if (-not $NoWrite -and (Test-Path $rtDir)) {
   $rtFile = Join-Path $rtDir 'Routes.lua'
@@ -475,16 +476,17 @@ if (-not $NoWrite -and (Test-Path $rtDir)) {
   $pinNums = for ($k = 0; $k -lt $wp.Count; $k++) { $z = ToZone $wp[$k]; "{" + $z.x.ToString('0.0000', $inv) + "," + $z.y.ToString('0.0000', $inv) + "}" }
   $entry = 'R["' + $luaName + '"] = { map = ' + $MapID + ', closed = ' + $(if ($closed) {'true'} else {'false'}) +
     ', color = ' + $Color + ', ink = 4, size = 2, line = {' + ($lineNums -join ',') + '}, pins = {' + ($pinNums -join ',') + '} }'
-  $head = @('-- Written by billede-til-rute.ps1: one route per line. Do not edit by hand, run the script again.',
+  $head = @('-- Written by image-to-route.ps1: one route per line. Do not edit by hand, run the script again.',
             'RouteInkRoutes = RouteInkRoutes or {}', 'local R = RouteInkRoutes')
   $keep = @(); if (Test-Path $rtFile) { $keep = @(Get-Content $rtFile | Where-Object { $_.StartsWith('R["') -and -not $_.StartsWith('R["' + $luaName + '"]') }) }
   Set-Content -Path $rtFile -Value ($head + $keep + $entry) -Encoding ascii
-  $statsScript = Join-Path $PSScriptRoot 'rute-stats.ps1'
-  if (Test-Path $statsScript) { & $statsScript -WoW $WoW | Out-Null }   # urter langs ruterne, til /ri stats og /ri top
-  $rtNote ="RouteInk:     '$luaName' gemt i addon'en. I spillet: /reload, derefter /routeink draw $luaName og /reload"
-} else { $rtNote = "RouteInk:     addon'en findes ikke i $rtDir (springes over)" }
+  $statsScript = Join-Path $PSScriptRoot 'route-stats.ps1'
+  if (Test-Path $statsScript) { & $statsScript -WoW $WoW | Out-Null }   # herbs along the routes, for /ri stats and /ri top
+  $rtNote ="RouteInk:     '$luaName' saved in the addon. In the game: /reload, then /routeink draw $luaName"
+} elseif ($NoWrite) { $rtNote = "RouteInk:     not written (-NoWrite)" }
+else { $rtNote = "RouteInk:     the addon is not in $rtDir (skipped)" }
 
-# kontrolbillede: fundet linje (roed) og waypoints (blaa med nummer)
+# check image: the line found (red) and waypoints (blue, numbered)
 $bmp = New-Object System.Drawing.Bitmap($w, $h)
 $gfx = [System.Drawing.Graphics]::FromImage($bmp)
 if ($Image) {
@@ -494,13 +496,13 @@ if ($Image) {
 } else { $gfx.Clear([System.Drawing.Color]::FromArgb(40, 40, 40)) }
 foreach ($p in $path) { $bmp.SetPixel($p[0], $p[1], [System.Drawing.Color]::Red) }
 if ($nodes) {
-  # GatherMate2's fundsteder og zonens kant (stiplet), som de ligger efter tilpasningen; en farve pr. urt
+  # GatherMate2's spawn points and the zone's edge (dashed), where they lie after fitting; one colour per herb
   $pal = @('Cyan','Yellow','Magenta','Lime','Orange','White','DeepSkyBlue','Pink')
   for ($i = 0; $i -lt $nodes.Count; $i++) { $nd = $nodes[$i]; $x = $fox + $nd[0] * $fsx; $y = $foy + $nd[1] * $fsy
     $br = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromName($pal[$nodeKind[$i] % $pal.Count]))
     $gfx.FillEllipse($br, [float]($x - 2.5), [float]($y - 2.5), 5, 5) }
   if ($kinds.Count -gt 1 -or -not $Image) { $lf = New-Object System.Drawing.Font('Arial', 10, [System.Drawing.FontStyle]::Bold)
-    $gfx.DrawString("$Name  (kort $MapID)", $lf, [System.Drawing.Brushes]::White, 8, 6)
+    $gfx.DrawString("$Name  (map $MapID)", $lf, [System.Drawing.Brushes]::White, 8, 6)
     for ($ki = 0; $ki -lt $kinds.Count; $ki++) { $br = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromName($pal[$ki % $pal.Count]))
       $gfx.DrawString($kinds[$ki], $lf, $br, 8, 26 + 18 * $ki) } }
   $dash = New-Object System.Drawing.Pen([System.Drawing.Color]::Cyan, 1); $dash.DashStyle = 'Dash'
@@ -510,13 +512,13 @@ $font = New-Object System.Drawing.Font('Arial', 8, [System.Drawing.FontStyle]::B
 for ($k = 0; $k -lt $wp.Count; $k++) { $p = $wp[$k]
   $gfx.FillEllipse([System.Drawing.Brushes]::Blue, $p[0]-4, $p[1]-4, 8, 8)
   $gfx.DrawString("$($k+1)", $font, [System.Drawing.Brushes]::White, $p[0]+4, $p[1]-6) }
-$bmp.Save("$base-kontrol.png", [System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Save("$base-check.png", [System.Drawing.Imaging.ImageFormat]::Png)
 
-if (-not $calibrated) { "ADVARSEL: ikke kalibreret - koordinaterne antager at billedet er hele zonekortet. Brug -Ref." }
-"Rute: {0} pixels lang, {1}, {2} waypoints" -f [int]$total, $(if ($closed) {'lukket loop'} else {'aaben'}), $wp.Count
-"Pin-kode:     $base-openmap-pins.txt"
-"Linje:        $base-linje.txt"
-"Kontrolbillede: $base-kontrol.png"
+if (-not $calibrated) { "WARNING: not calibrated - the coordinates assume the image is the whole zone map. Use -Ref." }
+"Route: {0} pixels long, {1}, {2} waypoints" -f [int]$total, $(if ($closed) {'closed loop'} else {'open'}), $wp.Count
+"Pin code:     $base-openmap-pins.txt"
+"Line:         $base-line.txt"
+"Check image:  $base-check.png"
 $rtNote
 
 

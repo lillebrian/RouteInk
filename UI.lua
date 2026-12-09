@@ -14,6 +14,9 @@ local frame, pages, navs = nil, {}, {}
 local selected                       -- the route picked in the list
 local Refresh                        -- (the routes page, below)
 
+ns.Defaults("ui", { tab = 1, sort = "gen", desc = true, search = "", zoneOnly = false, hideEmpty = false })
+ns.Defaults("hud", true)      -- the small run window while measuring
+
 local function UIDB() return ns.DB().ui end
 local HEX_A, GREY, GOOD, BAD = W.Hex(A), W.Hex(C.desc), W.Hex(C.good), W.Hex(C.bad)
 
@@ -236,7 +239,7 @@ local function UpdateDetails()
 		lvl = ("  ·  %slevel %d|r%s"):format(ns.LevelColor(ev.level, ev.levelLo), ev.level,
 			ev.levelLo < ev.level and (" (zone %d-%d)"):format(ev.levelLo, ev.levelHi) or "")
 	end
-	d.zone:SetText(ev.zone .. lvl .. (ev.custom and "  ·  imported" or ""))
+	d.zone:SetText(ev.zone .. lvl .. (ev.route.edited and ("  ·  your copy of " .. (ev.route.from or "a route")) or ev.custom and "  ·  imported" or ""))
 	local x = ev.speed and ev.speed[e.speed]
 	if x and ev.n and ev.n > 0 then
 		local up = x.now >= x.gen
@@ -250,7 +253,7 @@ local function UpdateDetails()
 	local out, foot = {}, {}
 	if not ev.stats then
 		out[1] = "No spawn-point numbers for this route, so no gold per hour."
-		out[2] = GREY .. "Built-in routes get them from tools\\rute-stats.ps1; an exported route carries them along.|r"
+		out[2] = GREY .. "Built-in routes get them from tools\\route-stats.ps1; an exported route carries them along.|r"
 	else
 		out[#out + 1] = ("%s  ·  %d herbs/h  ·  %d nodes/h"):format(speed.label, x.herbs + 0.5, x.nodes + 0.5)
 		local p = Pct(x.now, x.gen)
@@ -258,6 +261,11 @@ local function UpdateDetails()
 		out[#out + 1] = ("%sPick %d of %d spawn points|r%s"):format(HEX_A, x.picked or 0, ev.spots or 0,
 			ev.skill and (GREY .. ("  ·  skill %d"):format(ev.skill) .. "|r") or "")
 		foot[#foot + 1] = ("%d yards, %d waypoints, %s"):format(ev.stats.yd or 0, #(ev.route.pins or {}), ev.route.closed and "a loop" or "one way")
+		if ev.stats.guess then
+			foot[#foot + 1] = GREY .. "Spawn points: a guess from the route it came from (GatherMate2 wasn't there to count them).|r"
+		elseif ev.stats.from then
+			foot[#foot + 1] = GREY .. ("Spawn points counted in %s."):format(ev.stats.from) .. "|r"
+		end
 		if ev.measured then
 			local m = ev.measured
 			foot[#foot + 1] = ("%sMeasured|r %d runs, %d min: %d herbs/h, %s/h market"):format(GOOD, m.count, m.secs / 60 + 0.5,
@@ -280,7 +288,16 @@ local function UpdateDetails()
 	local run = ns.CurrentRun()
 	d.measure:SetText(run and run.key == ev.key and "Stop measuring" or "Measure a lap")
 	d.tomtom:SetEnabled(ns.HasTomTom() and #(ev.route.pins or {}) > 0)
-	d.delete:SetShown(ev.custom)
+	local editing = ns.EditingKey() == ev.key
+	d.editBar:SetShown(editing)
+	if editing then
+		local st = ns.EditState()
+		d.editBar.text:SetText(("Editing on the map  ·  %d points%s"):format(#st.pts, st.dirty and (GREY .. "  ·  changed|r") or ""))
+		d.editBar.save:SetText(ns.EditName(ev.key) == ev.key and "Save" or "Save copy")
+	end
+	for _, f in ipairs(d.colourRow) do f:SetShown(not editing) end
+	d.edit:SetShown(not editing)
+	d.delete:SetShown(ev.custom and not editing)
 	d.swatch:Refresh()
 end
 
@@ -459,6 +476,39 @@ local function BuildRoutes(page)
 		W.Confirm(("Delete the imported route '%s'? This can't be undone."):format(key), function() ns.DeleteRoute(key) end)
 	end, nil, "danger")
 	d.delete:SetHeight(22)
+	d.edit = W.Button(b, "Edit route", 80, function()
+		local key, now = selected, ns.EditingKey()
+		local st = ns.EditState()
+		if now and now ~= key and st and st.dirty then
+			W.Confirm(("Drop your changes to '%s' and edit '%s'?"):format(now, key), function() ns.EditRoute(key) end)
+		else
+			ns.EditRoute(key)
+		end
+	end, "Move, add and delete the route's points on the world map. Saving keeps it as your own copy, '<route> (mine)'.")
+	d.edit:SetHeight(22)
+	-- while the route is edited: a little bar instead of the colour row
+	local eb = CreateFrame("Frame", nil, b, "BackdropTemplate")
+	W.Skin(eb, C.control)
+	eb:SetHeight(28)
+	local edge = eb:CreateTexture(nil, "ARTWORK")
+	edge:SetPoint("TOPLEFT", 1, -1)
+	edge:SetPoint("BOTTOMLEFT", 1, 1)
+	edge:SetWidth(3)
+	edge:SetColorTexture(A[1], A[2], A[3], 1)
+	eb.text = W.Text(eb, "GameFontHighlightSmall", nil, C.label)
+	eb.text:SetPoint("LEFT", 12, 0)
+	eb.save = W.Button(eb, "Save copy", 72, function() ns.EditSave() end,
+		"Keeps the line as your own route, '<route> (mine)'. The built-in route stays as it is.", "primary")
+	eb.save:SetHeight(20)
+	eb.save:SetPoint("RIGHT", -4, 0)
+	eb.cancel = W.Button(eb, "Cancel", 56, function() ns.EditCancel() end, "Stop editing and drop the changes.")
+	eb.cancel:SetHeight(20)
+	eb.cancel:SetPoint("RIGHT", eb.save, "LEFT", -4, 0)
+	eb.text:SetPoint("RIGHT", eb.cancel, "LEFT", -6, 0)
+	eb.text:SetWordWrap(false)
+	eb:Hide()
+	d.editBar = eb
+	d.colourRow = { colourLabel, d.swatch, default }
 	-- from the bottom up
 	d.tomtom:SetPoint("BOTTOMRIGHT", -14, 14)
 	d.export:SetPoint("RIGHT", d.tomtom, "LEFT", -6, 0)
@@ -468,7 +518,10 @@ local function BuildRoutes(page)
 	colourLabel:SetPoint("BOTTOMLEFT", d.show, "TOPLEFT", 0, 14)
 	d.swatch:SetPoint("LEFT", colourLabel, "RIGHT", 8, 0)
 	default:SetPoint("LEFT", d.swatch, "RIGHT", 8, 0)
-	d.delete:SetPoint("BOTTOMRIGHT", d.show, "TOPRIGHT", 0, 10)
+	d.edit:SetPoint("BOTTOMRIGHT", d.show, "TOPRIGHT", 0, 10)
+	d.delete:SetPoint("RIGHT", d.edit, "LEFT", -6, 0)
+	eb:SetPoint("BOTTOMLEFT", d.show, "TOPLEFT", 0, 7)
+	eb:SetPoint("BOTTOMRIGHT", d.show, "TOPRIGHT", 0, 7)
 	page:SetScript("OnShow", Refresh)
 end
 
@@ -724,6 +777,11 @@ local function Create()
 	status:SetPoint("BOTTOMLEFT", 14, 12)
 	status:SetPoint("RIGHT", -10, 0)
 	status:SetSpacing(3)
+	frame.farm = W.Chip(nav, "Farm mode", NAV_W - 28, ns.IsFarming, ns.FarmMode,
+		"The minimap, big and see-through in the middle of the screen, with the routes on it. Also /ri farm or a key.")
+	frame.farm:SetPoint("BOTTOMLEFT", 14, 64)
+	frame.farm:Refresh()
+	ns.On("FARM_CHANGED", function() frame.farm:Refresh() end)
 	function frame.UpdateStatus()
 		local e = ns.Est()
 		local skill = ns.HerbSkill()
@@ -815,10 +873,14 @@ local function CreateRunWindow()
 	icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 	hud.title = W.Text(hud, "GameFontNormal", nil, A)
 	hud.title:SetPoint("LEFT", icon, "RIGHT", 8, 0)
-	hud.title:SetPoint("RIGHT", -40, 0)
+	hud.title:SetPoint("RIGHT", -96, 0)
 	hud.title:SetWordWrap(false)
 	local close = W.Close(hud, function() hud:Hide() end, 22)
 	close:SetPoint("TOPRIGHT", -6, -6)
+	hud.farm = W.Chip(hud, "Farm", 50, ns.IsFarming, ns.FarmMode, "Farm mode: the minimap, big and see-through, mid-screen.")
+	hud.farm:SetPoint("RIGHT", close, "LEFT", -6, 0)
+	hud.farm:Refresh()
+	ns.On("FARM_CHANGED", function() hud.farm:Refresh() end)
 	local bar = W.Divider(hud)
 	bar:SetPoint("TOPLEFT", 1, -34)
 	bar:SetPoint("TOPRIGHT", -1, -34)
@@ -909,6 +971,8 @@ end
 ns.On("RUN_CHANGED", function() ns.UpdateRunWindow() ns.RefreshWindow() end)
 ns.On("ROUTES_CHANGED", function() ns.RefreshWindow() end)
 ns.On("SHOWN_CHANGED", function() ns.RefreshWindow() end)
+ns.On("EDIT_CHANGED", function() ns.RefreshWindow() end)
+ns.On("EDIT_SAVED", function(key) selected = key ns.RefreshWindow() end)
 ns.On("EST_CHANGED", function() ns.RefreshWindow() end)
 ns.On("SKILL_LINES_CHANGED", function() ns.RefreshWindow() end)
 ns.On("PLAYER_LEVEL_UP", function() C_Timer.After(0, ns.RefreshWindow) end)

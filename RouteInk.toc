@@ -2,7 +2,7 @@
 ## Title: RouteInk
 ## Notes: Draws the best farming routes on your map, ranked by gold per hour at the auction house's price now and in general. /ri
 ## Version: @project-version@
-## OptionalDeps: OpenMap, TradeSkillMaster, Auctionator, TomTom
+## OptionalDeps: OpenMap, TradeSkillMaster, Auctionator, TomTom, GatherMate2
 ## SavedVariables: RouteInkDB
 ## IconTexture: Interface\Icons\INV_Misc_Map_01
 ## AddonCompartmentFunc: RouteInk_OnAddonCompartmentClick
@@ -13,9 +13,11 @@ Estimate.lua
 WorldMap.lua
 Minimap.lua
 Farm.lua
+Glint.lua
 Integrations.lua
 Share.lua
 Widgets.lua
+Editor.lua
 Settings.lua
 UI.lua
 Slash.lua

@@ -1,11 +1,37 @@
 -- RouteInk: gold per hour for each route, priced at the auction house "now" and "in general"
---   RouteInkStats (written into Routes.lua by tools\rute-stats.ps1, or carried by an imported route): per
+--   RouteInkStats (written into Routes.lua by tools\route-stats.ps1, or carried by an imported route): per
 --   route its length in yards and, per herb, the GatherMate2 spawn points within r yards of the line and
 --   the yards out and back to them. Not every spawn point has a herb when you pass: the share that has
 --   one (active), the herbs per node (yield) and the respawn are guesses you can change, or measure.
 
 local _, ns = ...
 local Say = ns.Say
+
+ns.Event("EST_CHANGED")      -- an estimate setting, a price source or a herb choice changed
+ns.Event("RUN_CHANGED")      -- a measured run started, stopped or picked something
+
+ns.Defaults("est", {
+	active = 0.15,       -- share of spawn points that have a herb when you ride past
+	yield = 2,           -- herbs per node
+	respawn = 300,       -- seconds before a picked herb is back somewhere (caps short loops)
+	gatherMount = 6,     -- seconds per node mounted: dismount, gather, loot, mount up
+	gatherWalk = 3,      -- seconds per node on foot
+	priceNow = "DBMinBuyout",   -- TSM price source for "now"
+	priceGeneral = "DBMarket",  -- TSM price source for "general"
+	speed = "60",        -- speed the list and /ri top use
+})
+ns.Defaults("items", {})      -- herb name -> item id, for herbs not in the built-in list
+ns.Defaults("runs", {})       -- measured runs per route
+ns.Defaults("herbPick", {})   -- your own choice per herb: true = always pick it, false = never (nil: RouteInk decides)
+ns.Defaults("picks", {})      -- every herb picked: where, which and when (for respawn)
+
+-- 0.1.0 had one TSM source ("source"): it was the general price
+ns.Upgrade(function(db)
+	if type(db.est) == "table" and db.est.source then
+		db.est.priceGeneral = db.est.priceGeneral or db.est.source
+		db.est.source = nil
+	end
+end)
 
 -- GatherMate2 node id -> herb, its item and the Herbalism skill it needs
 local HERBS = {
