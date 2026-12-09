@@ -79,7 +79,7 @@ The per-hour numbers are estimates until you measure. They assume 15 % of the sp
 
 Run from the repository folder.
 
-- `tools\check.ps1`: syntax-checks every Lua file and runs the test (`tools\test\run.lua`). Needs Lua 5.1 ([LuaBinaries](https://sourceforge.net/projects/luabinaries/files/5.1.5/Tools%20Executables/), by default in `%USERPROFILE%\.local\lua-5.1.5`). Run it before starting the game.
+- `tools\check.ps1`: syntax-checks every Lua file and runs the tests, one file per module (`tools\test\*_test.lua`). Needs Lua 5.1 ([LuaBinaries](https://sourceforge.net/projects/luabinaries/files/5.1.5/Tools%20Executables/), by default in `%USERPROFILE%\.local\lua-5.1.5`). Run it before starting the game.
 - `tools\image-to-route.ps1`: a new route, from a route picture or from the spawn points alone.
 - `tools\route-stats.ps1`: counts the spawn points along every route and writes the numbers the ranking uses. Runs by itself after `image-to-route.ps1`.
 - `tools\zone-analysis.ps1`: spawn points per zone and herb.

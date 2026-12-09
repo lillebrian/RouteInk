@@ -1,7 +1,9 @@
 <#
   check.ps1: checks the addon outside the game, before you start WoW.
     1. luac -p on every Lua file: syntax errors
-    2. tools\test\run.lua: loads the addon against a WoW stand-in and clicks through everything (nil calls, typos)
+    2. tools\test\*_test.lua, one per module, each in a fresh Lua: loads the addon against a WoW stand-in
+       (harness.lua, wow-stub.lua) and clicks through that module (nil calls, typos, broken contracts)
+    3. tools\test\*_test.ps1: the PowerShell tools
   Needs Lua 5.1 (LuaBinaries), by default in %USERPROFILE%\.local\lua-5.1.5.
 
     .\tools\check.ps1
@@ -24,13 +26,16 @@ Write-Host "Syntax: $($files.Count) files OK"
 
 Push-Location $root
 try {
-  & $lua tools/test/run.lua ./
-  if ($LASTEXITCODE -ne 0) { Write-Host "The tests failed." -ForegroundColor Red; exit 1 }
-  # each module test in a fresh Lua of its own
+  # each module test in a fresh Lua of its own; the addon's own messages are left out, the results shown
+  $n = 0
   foreach ($t in Get-ChildItem (Join-Path $root "tools/test") -Filter *_test.lua) {
-    & $lua $t.FullName ./
-    if ($LASTEXITCODE -ne 0) { Write-Host "$($t.Name) failed." -ForegroundColor Red; exit 1 }
+    $ErrorActionPreference = 'Continue'   # a failing test writes to stderr; report it below instead of throwing
+    $out = & $lua $t.FullName ./ 2>&1
+    $ErrorActionPreference = 'Stop'
+    if ($LASTEXITCODE -ne 0) { $out | Write-Host; Write-Host "$($t.Name) failed." -ForegroundColor Red; exit 1 }
+    $out | Where-Object { "$_" -match 'ALL OK \((\d+) checks\)' } | ForEach-Object { $n += [int]$matches[1]; Write-Host $_ }
   }
+  Write-Host "Lua tests: ALL OK ($n checks)"
   foreach ($t in Get-ChildItem (Join-Path $root "tools/test") -Filter *_test.ps1) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File $t.FullName
     if ($LASTEXITCODE -ne 0) { Write-Host "$($t.Name) failed." -ForegroundColor Red; exit 1 }
