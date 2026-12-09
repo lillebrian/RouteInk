@@ -3,9 +3,10 @@
   -R yards, finds a short loop through them, then drops the clusters that cost the most yards per spawn point until
   only -Frac of them are left. Writes one row per zone and herb to a CSV (docs\data\zone-counts-all.csv).
 
-    .\zone-analysis.ps1 -Db "<HerbalismData.lua>;<GatherMate2.lua>" -Out ..\docs\data\zone-counts-all.csv
+    .\zone-analysis.ps1 -Out ..\docs\data\zone-counts-all.csv
+  (reads GatherMate2's files under -WoW; -Db "<file>;<file>" reads those instead)
 #>
-param([string]$Db, [string]$Out, [double]$R = 30, [double]$Frac = 0.6)
+param([string]$Out, [string]$Db = "", [string]$WoW = 'D:\World of Warcraft\_forever_', [double]$R = 30, [double]$Frac = 0.6)
 $ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic;
@@ -53,25 +54,23 @@ public static class ZA {
   }
 }
 '@
-$names = @{401='Peacebloom';402='Silverleaf';403='Earthroot';404='Mageroyal';405='Briarthorn';407='Stranglekelp';408='Bruiseweed';409='Wild Steelbloom';410='Grave Moss';411='Kingsblood';412='Liferoot';413='Fadeleaf';414='Goldthorn';415="Khadgar's Whisker";416='Wintersbite';417='Firebloom';418='Purple Lotus';420="Arthas' Tears";421='Sungrass';422='Blindweed';423='Ghost Mushroom';424='Gromsblood';425='Golden Sansam';426='Dreamfoil';427='Mountain Silversage';428='Plaguebloom';429='Icecap';431='Black Lotus';4401='Demonsage';4402='Marefoil'}
-$skill = @{401=1;402=1;403=15;404=50;405=70;407=85;408=100;409=115;410=120;411=125;412=150;413=160;414=170;415=185;416=195;417=205;418=210;420=220;421=230;422=235;423=245;424=250;425=260;426=270;427=280;428=285;429=290;431=300;4401=300;4402=300}
-# Classic zone sizes in yards (width, height), uiMapID
-$size = @{1411=@(5287.5,3525);1412=@(5137.5,3425);1413=@(10133.3,6756.25);1416=@(2800,1866.67);1417=@(3600,2400);1418=@(2487.5,1658.33);1419=@(3350,2233.33);1420=@(4518.75,3012.5);1421=@(4200,2800);1422=@(4300,2866.67);1423=@(4031.25,2687.5);1424=@(3200,2133.33);1425=@(3850,2566.67);1426=@(4925,3283.33);1427=@(2231.25,1487.5);1428=@(3152.08,2102.08);1429=@(3470.83,2314.58);1430=@(2500,1666.67);1431=@(2700,1800);1432=@(2758.33,1839.58);1433=@(2170.83,1447.92);1434=@(6381.25,4254.17);1435=@(2293.75,1529.17);1436=@(3500,2333.33);1437=@(4135.42,2756.25);1438=@(5091.67,3393.75);1439=@(6550,4366.67);1440=@(5766.67,3843.75);1441=@(4400,2933.33);1442=@(4883.33,3256.25);1443=@(4495.83,2997.92);1444=@(6950,4633.33);1445=@(5250,3500);1446=@(6900,4600);1447=@(5070.83,3381.25);1448=@(5750,3833.33);1449=@(3700,2466.67);1450=@(2308.33,1539.58);1451=@(3483.33,2322.92);1452=@(7100,4733.33)}
-$zname = @{1411='Durotar';1412='Mulgore';1413='Barrens';1416='Alterac';1417='Arathi';1418='Badlands';1419='Blasted Lands';1420='Tirisfal';1421='Silverpine';1422='WPL';1423='EPL';1424='Hillsbrad';1425='Hinterlands';1426='Dun Morogh';1427='Searing Gorge';1428='Burning Steppes';1429='Elwynn';1430='Deadwind';1431='Duskwood';1432='Loch Modan';1433='Redridge';1434='STV';1435='Swamp of Sorrows';1436='Westfall';1437='Wetlands';1438='Teldrassil';1439='Darkshore';1440='Ashenvale';1441='Thousand Needles';1442='Stonetalon';1443='Desolace';1444='Feralas';1445='Dustwallow';1446='Tanaris';1447='Azshara';1448='Felwood';1449="Un'Goro";1450='Moonglade';1451='Silithus';1452='Winterspring';2482='Mount Hyjal'}
+Import-Module (Join-Path $PSScriptRoot 'lib\RouteInk.Tools.psm1') -Force
+# the herbs, from the addon's Herbs.lua (a herb whose skill isn't known counts as 300)
+$names = @{}; $skill = @{}
+foreach ($kv in (Get-Herbs).GetEnumerator()) {
+  $names[$kv.Key] = $kv.Value.Name
+  $skill[$kv.Key] = if ($null -ne $kv.Value.Skill) { $kv.Value.Skill } else { 300 } }
+$size = @{}; $zname = @{}
 
-# parse herb DBs (Forever data + SavedVariables), deduped
-$data = @{}; $seen = @{}
-foreach ($f in ($Db -split ';')) { $inHerb = $false; $zone = 0
-foreach ($line in [IO.File]::ReadLines($f)) {
-  if ($line -match '^\w*HerbDB = \{') { $inHerb = $true; continue }
-  if (-not $inHerb) { continue }
-  if ($line -match '^\}') { $inHerb = $false; continue }
-  if ($line -match '^\s*\[(\d+)\] = \{') { $zone = [int]$matches[1]; if (-not $data[$zone]) { $data[$zone] = New-Object System.Collections.ArrayList }; continue }
-  if ($line -match '^\s*\[(\d+)\] = (\d+),') { $c = [double]$matches[1]; $id = [int]$matches[2]
-    $k = "$zone/" + [math]::Floor($c/100); if ($seen[$k]) { continue }; $seen[$k] = 1
-    $x = [math]::Floor($c/1e6)/1e4; $y = [math]::Floor(($c%1e6)/100)/1e4
-    [void]$data[$zone].Add(@($id,$x,$y)) }
-} }
+# spawn points per zone (Forever data + SavedVariables, deduped), as @(herb id, x, y)
+$files = if ($Db) { $Db -split ';' } else { Get-GatherMateFiles $WoW }
+$data = @{}
+foreach ($kv in (Get-SpawnPoints -Files $files).GetEnumerator()) {
+  $z = $kv.Key
+  if (Test-ZoneSize $z) { $size[$z] = Get-ZoneSize $z }
+  $zname[$z] = Get-ZoneName $z
+  $data[$z] = New-Object System.Collections.ArrayList
+  foreach ($p in $kv.Value) { [void]$data[$z].Add(@([int]$p[2], $p[0], $p[1])) } }
 $rows = New-Object System.Collections.ArrayList
 function Analyse($z, $label, $pts, $minSkill, $maxSkill) {
   if (-not $size.ContainsKey($z) -or $pts.Count -lt 15) { return }

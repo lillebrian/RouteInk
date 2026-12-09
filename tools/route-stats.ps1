@@ -18,43 +18,12 @@ $ErrorActionPreference = 'Stop'
 $rtFile = Join-Path $WoW 'Interface\AddOns\RouteInk\Routes.lua'
 if (-not (Test-Path $rtFile)) { throw "Not found: $rtFile" }
 
-# Classic zone sizes in yards (width, height), by uiMapID
-$size = @{1411=@(5287.5,3525);1412=@(5137.5,3425);1413=@(10133.3,6756.25);1416=@(2800,1866.67);1417=@(3600,2400);1418=@(2487.5,1658.33);1419=@(3350,2233.33);1420=@(4518.75,3012.5);1421=@(4200,2800);1422=@(4300,2866.67);1423=@(4031.25,2687.5);1424=@(3200,2133.33);1425=@(3850,2566.67);1426=@(4925,3283.33);1427=@(2231.25,1487.5);1428=@(3152.08,2102.08);1429=@(3470.83,2314.58);1430=@(2500,1666.67);1431=@(2700,1800);1432=@(2758.33,1839.58);1433=@(2170.83,1447.92);1434=@(6381.25,4254.17);1435=@(2293.75,1529.17);1436=@(3500,2333.33);1437=@(4135.42,2756.25);1438=@(5091.67,3393.75);1439=@(6550,4366.67);1440=@(5766.67,3843.75);1441=@(4400,2933.33);1442=@(4883.33,3256.25);1443=@(4495.83,2997.92);1444=@(6950,4633.33);1445=@(5250,3500);1446=@(6900,4600);1447=@(5070.83,3381.25);1448=@(5750,3833.33);1449=@(3700,2466.67);1450=@(2308.33,1539.58);1451=@(3483.33,2322.92);1452=@(7100,4733.33)}
+Import-Module (Join-Path $PSScriptRoot 'lib\RouteInk.Tools.psm1') -Force
 
 Add-Type -TypeDefinition @"
 using System;
 using System.Collections.Generic;
-using System.IO;
-using System.Text.RegularExpressions;
 public static class RStat {
-  // every herb spawn point per map: map -> list of { x, y, nodeID } (zone coordinates 0..1)
-  public static Dictionary<int, List<double[]>> Load(string[] files) {
-    var res = new Dictionary<int, List<double[]>>();
-    var seen = new HashSet<long>();
-    var dbRe = new Regex(@"^\w*HerbDB = \{");
-    var mapRe = new Regex(@"^\s*\[(\d+)\] = \{");
-    var nodeRe = new Regex(@"\[(\d+)\] = (\d+),");
-    foreach (var f in files) {
-      if (!File.Exists(f)) continue;
-      bool inDb = false; int map = -1;
-      foreach (var l in File.ReadLines(f)) {
-        if (!inDb) { if (dbRe.IsMatch(l)) inDb = true; continue; }
-        if (l.StartsWith("}")) { inDb = false; map = -1; continue; }
-        var m = mapRe.Match(l);
-        if (m.Success) { map = int.Parse(m.Groups[1].Value); continue; }
-        if (map < 0) continue;
-        if (Regex.IsMatch(l, @"^\s*\},?\s*$")) { map = -1; continue; }
-        var n = nodeRe.Match(l);
-        if (!n.Success) continue;
-        long c = long.Parse(n.Groups[1].Value);
-        if (!seen.Add((long)map * 100000000L + c / 100)) continue;
-        List<double[]> list;
-        if (!res.TryGetValue(map, out list)) { list = new List<double[]>(); res[map] = list; }
-        list.Add(new double[] { Math.Floor(c / 1e6) / 1e4, Math.Floor((c % 1000000) / 100.0) / 1e4, double.Parse(n.Groups[2].Value) });
-      }
-    }
-    return res;
-  }
   // distance (yards) from each spawn point to the line; all in yards
   public static double[] Dist(double[] lx, double[] ly, bool closed, List<double[]> nodes, double W, double H) {
     int n = lx.Length, segs = closed ? n : n - 1;
@@ -76,9 +45,7 @@ public static class RStat {
 }
 "@
 
-$files = @((Join-Path $WoW 'Interface\AddOns\GatherMate2_Data\Forever\HerbalismData.lua'))
-$files += @(Get-ChildItem (Join-Path $WoW 'WTF\Account\*\SavedVariables\GatherMate2.lua') -ErrorAction SilentlyContinue | ForEach-Object FullName)
-$all = [RStat]::Load([string[]]$files)
+$all = Get-SpawnPoints -WoW $WoW
 
 $inv = [Globalization.CultureInfo]::InvariantCulture
 $lines = @(Get-Content $rtFile)
@@ -89,8 +56,8 @@ foreach ($l in $routeLines) {
   $lm = [regex]::Match($l, 'line = \{([^}]*)\}')
   if (-not $m.Success -or -not $lm.Success) { continue }
   $name = $m.Groups[1].Value; $map = [int]$m.Groups[2].Value; $closed = $m.Groups[3].Value -eq 'true'
-  if (-not $size.ContainsKey($map)) { "  {0}: map {1} has no known size, skipped" -f $name, $map; continue }
-  $W = $size[$map][0]; $H = $size[$map][1]
+  if (-not (Test-ZoneSize $map)) { "  {0}: map {1} has no known size, skipped" -f $name, $map; continue }
+  $W, $H = Get-ZoneSize $map
   $nums = [double[]]($lm.Groups[1].Value -split ',' | ForEach-Object { [double]::Parse($_, $inv) })
   $lx = New-Object double[] ($nums.Count / 2); $ly = New-Object double[] ($nums.Count / 2)
   for ($i = 0; $i -lt $lx.Count; $i++) { $lx[$i] = $nums[2 * $i] * $W; $ly[$i] = $nums[2 * $i + 1] * $H }

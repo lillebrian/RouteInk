@@ -314,47 +314,19 @@ if ($path.Count -lt 20) { throw "No green route found in the image ($($path.Coun
 }
 
 # spawn points from GatherMate2 (data addon + your own finds), zone coordinates 0..1
+Import-Module (Join-Path $PSScriptRoot 'lib\RouteInk.Tools.psm1') -Force
 function Get-Nodes([string]$kind, [string]$nodeName) {
-  $gm = Join-Path $WoW 'Interface\AddOns\GatherMate2'
-  $const = Get-Content (Join-Path $gm 'Constants.lua') -Raw
-  $m = [regex]::Match($const, '\["' + [regex]::Escape($nodeName) + '"\]\s*=\s*(?:\{\s*id\s*=\s*)?(\d+)')
-  if (-not $m.Success) { throw "GatherMate2 does not know '$nodeName' (see the names in GatherMate2\Constants.lua)." }
-  $id = $m.Groups[1].Value
-  $files = @((Join-Path $WoW "Interface\AddOns\GatherMate2_Data\Forever\$(if ($kind -eq 'herb') {'HerbalismData'} else {'MiningData'}).lua"))
-  $files += Get-ChildItem (Join-Path $WoW 'WTF\Account\*\SavedVariables\GatherMate2.lua') -ErrorAction SilentlyContinue | ForEach-Object FullName
-  $dbName = if ($kind -eq 'herb') { 'HerbDB' } else { 'MineDB' }
-  $seen = @{}; $nodes = New-Object System.Collections.Generic.List[double[]]
-  foreach ($f in $files) { if (-not (Test-Path $f)) { continue }
-    $inDb = $false; $inZone = $false
-    foreach ($l in [IO.File]::ReadLines($f)) {
-      if ($l -match "^\w*$dbName = \{") { $inDb = $true; continue }
-      if ($inDb -and $l -match '^\}\s*$') { $inDb = $false; continue }
-      if (-not $inDb) { continue }
-      if ($l -match "^\s*\[$MapID\] = \{") { $inZone = $true; continue }
-      if ($inZone -and $l -match '^\s*\},?\s*$') { $inZone = $false; continue }
-      if ($inZone -and $l -match "\[(\d+)\] = $id,") { $c = [int64]$matches[1]
-        $key = [math]::Floor($c / 100); if ($seen[$key]) { continue }; $seen[$key] = 1
-        $nodes.Add(@(([math]::Floor($c / 1e6) / 1e4), ([math]::Floor(($c % 1e6) / 100) / 1e4))) } } }
+  $id = Get-GatherMateId $WoW $nodeName
+  $nodes = New-Object System.Collections.Generic.List[double[]]
+  foreach ($p in (Get-SpawnPoints -WoW $WoW -MapID $MapID -Kind $kind)) { if ([int]$p[2] -eq $id) { $nodes.Add(@($p[0], $p[1])) } }
   if ($nodes.Count -lt 10) { throw "Too few spawn points of '$nodeName' on map $MapID ($($nodes.Count))." }
   return ,$nodes
 }
 
 # every herb spawn point on the map, whatever the herb: where something grows, there is land (for -LandFar)
 function Get-AllNodes {
-  $files = @((Join-Path $WoW 'Interface\AddOns\GatherMate2_Data\Forever\HerbalismData.lua'))
-  $files += Get-ChildItem (Join-Path $WoW 'WTF\Account\*\SavedVariables\GatherMate2.lua') -ErrorAction SilentlyContinue | ForEach-Object FullName
-  $seen = @{}; $all = New-Object System.Collections.Generic.List[double[]]
-  foreach ($f in $files) { if (-not (Test-Path $f)) { continue }
-    $inDb = $false; $inZone = $false
-    foreach ($l in [IO.File]::ReadLines($f)) {
-      if ($l -match '^\w*HerbDB = \{') { $inDb = $true; continue }
-      if ($inDb -and $l -match '^\}\s*$') { $inDb = $false; continue }
-      if (-not $inDb) { continue }
-      if ($l -match "^\s*\[$MapID\] = \{") { $inZone = $true; continue }
-      if ($inZone -and $l -match '^\s*\},?\s*$') { $inZone = $false; continue }
-      if ($inZone -and $l -match '\[(\d+)\] = \d+,') { $c = [int64]$matches[1]
-        $key = [math]::Floor($c / 100); if ($seen[$key]) { continue }; $seen[$key] = 1
-        $all.Add(@(([math]::Floor($c / 1e6) / 1e4), ([math]::Floor(($c % 1e6) / 100) / 1e4))) } } }
+  $all = New-Object System.Collections.Generic.List[double[]]
+  foreach ($p in (Get-SpawnPoints -WoW $WoW -MapID $MapID)) { $all.Add(@($p[0], $p[1])) }
   return ,$all
 }
 

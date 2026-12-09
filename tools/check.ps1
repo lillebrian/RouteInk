@@ -31,4 +31,8 @@ try {
     & $lua $t.FullName ./
     if ($LASTEXITCODE -ne 0) { Write-Host "$($t.Name) failed." -ForegroundColor Red; exit 1 }
   }
+  foreach ($t in Get-ChildItem (Join-Path $root "tools/test") -Filter *_test.ps1) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $t.FullName
+    if ($LASTEXITCODE -ne 0) { Write-Host "$($t.Name) failed." -ForegroundColor Red; exit 1 }
+  }
 } finally { Pop-Location }

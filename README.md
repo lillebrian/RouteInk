@@ -83,6 +83,7 @@ Run from the repository folder.
 - `tools\image-to-route.ps1`: a new route, from a route picture or from the spawn points alone.
 - `tools\route-stats.ps1`: counts the spawn points along every route and writes the numbers the ranking uses. Runs by itself after `image-to-route.ps1`.
 - `tools\zone-analysis.ps1`: spawn points per zone and herb.
+- `tools\lib\RouteInk.Tools.psm1`: what the scripts share (zone sizes, the herbs from `Herbs.lua`, GatherMate2's spawn points).
 - `tools\package.ps1`: builds `dist\RouteInk-<version>.zip`.
 
 The route scripts read GatherMate2's data from the WoW install (`-WoW`, default `D:\World of Warcraft\_forever_`) and write `Routes.lua` in the addon folder there. Develop with that folder linked to this repository:

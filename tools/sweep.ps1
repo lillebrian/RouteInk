@@ -27,9 +27,8 @@ $ErrorActionPreference = 'Stop'
 if (-not $Name) { $Name = ($Herb -split '\s*,\s*')[0] + ' Opt' }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("routeink-sweep-" + $MapID)
 New-Item -ItemType Directory -Force $tmp | Out-Null
-$size = @{1416=@(2800,1866.67);1417=@(3600,2400);1418=@(2487.5,1658.33);1419=@(3350,2233.33);1421=@(4200,2800);1422=@(4300,2866.67);1423=@(4031.25,2687.5);1424=@(3200,2133.33);1425=@(3850,2566.67);1426=@(4925,3283.33);1427=@(2231.25,1487.5);1428=@(3152.08,2102.08);1429=@(3470.83,2314.58);1431=@(2700,1800);1432=@(2758.33,1839.58);1433=@(2170.83,1447.92);1434=@(6381.25,4254.17);1435=@(2293.75,1529.17);1436=@(3500,2333.33);1437=@(4135.42,2756.25);1440=@(5766.67,3843.75);1441=@(4400,2933.33);1443=@(4495.83,2997.92);1444=@(6950,4633.33);1445=@(5250,3500);1446=@(6900,4600);1447=@(5070.83,3381.25);1448=@(5750,3833.33);1449=@(3700,2466.67);1451=@(3483.33,2322.92);1452=@(7100,4733.33)}
-if (-not $size[$MapID]) { throw "Unknown size for map $MapID." }
-$ZW = $size[$MapID][0]; $ZH = $size[$MapID][1]
+Import-Module (Join-Path $PSScriptRoot 'lib\RouteInk.Tools.psm1') -Force
+$ZW, $ZH = Get-ZoneSize $MapID
 
 Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic;
@@ -53,27 +52,12 @@ public static class Sweep {
 '@
 
 # spawn points: of the herbs the route is made for, and of all herbs (land)
-$gm = Join-Path $WoW 'Interface\AddOns\GatherMate2'
-$const = Get-Content (Join-Path $gm 'Constants.lua') -Raw
 $ids = @{}
-foreach ($h in ($Herb -split '\s*,\s*')) { $m = [regex]::Match($const, '\["' + [regex]::Escape($h) + '"\]\s*=\s*(?:\{\s*id\s*=\s*)?(\d+)')
-  if (-not $m.Success) { throw "GatherMate2 does not know '$h'." }; $ids[$m.Groups[1].Value] = 1 }
-$files = @((Join-Path $WoW 'Interface\AddOns\GatherMate2_Data\Forever\HerbalismData.lua'))
-$files += Get-ChildItem (Join-Path $WoW 'WTF\Account\*\SavedVariables\GatherMate2.lua') -ErrorAction SilentlyContinue | ForEach-Object FullName
+foreach ($h in ($Herb -split '\s*,\s*')) { $ids[(Get-GatherMateId $WoW $h)] = 1 }
 $tx = New-Object System.Collections.Generic.List[double]; $ty = New-Object System.Collections.Generic.List[double]
 $ax = New-Object System.Collections.Generic.List[double]; $ay = New-Object System.Collections.Generic.List[double]
-$seen = @{}
-foreach ($f in $files) { if (-not (Test-Path $f)) { continue }; $inDb = $false; $inZone = $false
-  foreach ($l in [IO.File]::ReadLines($f)) {
-    if ($l -match '^\w*HerbDB = \{') { $inDb = $true; continue }
-    if ($inDb -and $l -match '^\}\s*$') { $inDb = $false; continue }
-    if (-not $inDb) { continue }
-    if ($l -match "^\s*\[$MapID\] = \{") { $inZone = $true; continue }
-    if ($inZone -and $l -match '^\s*\},?\s*$') { $inZone = $false; continue }
-    if ($inZone -and $l -match '\[(\d+)\] = (\d+),') { $c = [int64]$matches[1]; $id = $matches[2]
-      $key = [math]::Floor($c / 100); if ($seen[$key]) { continue }; $seen[$key] = 1
-      $x = [math]::Floor($c / 1e6) / 1e4; $y = [math]::Floor(($c % 1e6) / 100) / 1e4
-      $ax.Add($x); $ay.Add($y); if ($ids[$id]) { $tx.Add($x); $ty.Add($y) } } } }
+foreach ($p in (Get-SpawnPoints -WoW $WoW -MapID $MapID)) {
+  $ax.Add($p[0]); $ay.Add($p[1]); if ($ids[[int]$p[2]]) { $tx.Add($p[0]); $ty.Add($p[1]) } }
 "{0}: {1} spawn points of {2}, {3} herb spawn points in all (land)" -f $Name, $tx.Count, $Herb, $ax.Count
 
 function Score-Line([string]$file) {
