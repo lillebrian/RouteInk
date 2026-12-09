@@ -540,7 +540,9 @@ ns.On("PLAYER_LOGIN", function()
 	if not layer then C_Timer.After(2, Init) end
 end)
 ns.On("ADDON_LOADED", function(name) if name == "Blizzard_WorldMap" then Init() end end)
-ns.On("EDIT_CHANGED", function() Draw() UpdateBar() end)
+-- the route being edited is drawn here, so the world map leaves it out and draws again when it changes
+ns.WorldMapTakes(function() return E and E.key end)
+ns.On("EDIT_CHANGED", function() Draw() UpdateBar() ns.RedrawWorldMap() end)
 ns.On("ROUTES_CHANGED", function()
 	-- the route being edited is gone (deleted, or an import replaced it): stop
 	if E and not ns.Find(E.key) then E = nil HideAll() UpdateBar() end

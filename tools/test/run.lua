@@ -501,6 +501,27 @@ do
 	ns.RemoveRoute("Test B")
 end
 
+-- layers: the world map knows no other part; a part that draws a route itself says so (the editor does)
+do
+	local f = assert(io.open(root .. "WorldMap.lua"))
+	local src = f:read("*a")
+	f:close()
+	ok(not src:find("Edit", 1, true) and not src:find("EDIT", 1, true), "layers: WorldMap.lua doesn't know the editor")
+	local key = "Blindweed Opt"
+	ns.SetShown(key, true)
+	WorldMapFrame:Show()
+	WorldMapFrame:SetMapID(1435)
+	local all = ns.RefreshWorldMap()
+	local mine
+	ns.WorldMapTakes(function() return mine end)
+	mine = key
+	local without = ns.RefreshWorldMap()
+	mine = nil
+	ok(all and without and without < all and ns.RefreshWorldMap() == all,
+		("layers: a route a part takes is left out (%s -> %s)"):format(tostring(all), tostring(without)))
+	ns.SetShown(key, false)
+end
+
 -- the minimap button and the addon menu
 RouteInk_OnAddonCompartmentClick()
 local mb = _G.RouteInkMinimapButton

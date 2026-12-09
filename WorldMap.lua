@@ -5,6 +5,17 @@
 
 local _, ns = ...
 
+-- WorldMap knows no other part: a part that draws a route itself while it works on it (the editor) says so with
+-- ns.WorldMapTakes, and asks for a redraw with ns.RedrawWorldMap. See docs/architecture.md, step 4.
+local takers = {}
+
+-- fn() returns the key of a route the caller draws itself right now (or nil); the world map leaves it out
+function ns.WorldMapTakes(fn) takers[#takers + 1] = fn end
+
+local function Taken(key)
+	for _, fn in ipairs(takers) do if fn() == key then return true end end
+end
+
 local overlay
 local lines, marks, labels = {}, {}, {}
 local MARK = "Interface\\Buttons\\WHITE8x8"
@@ -97,6 +108,7 @@ end
 
 local shownMap
 
+-- draw the shown routes on the world map now; returns the lines, markers and labels drawn
 function ns.RefreshWorldMap()
 	if not overlay then return end
 	HideAll()
@@ -115,11 +127,10 @@ function ns.RefreshWorldMap()
 	local scale = CanvasScale()
 	local width = (draw.width or 3) / scale
 	local nl, nm, nt = 0, 0, 0
-	local editing = ns.EditingKey and ns.EditingKey()
 	for _, key in ipairs(ns.ShownRoutes()) do
 		local _, r = ns.Find(key)
-		-- the route being edited is drawn by the editor
-		local P = key ~= editing and r and r.line and Projector(r, mapID, api)
+		-- a route another part draws itself (the one being edited) is left out
+		local P = not Taken(key) and r and r.line and Projector(r, mapID, api)
 		if P then
 			local cr, cg, cb, ca = ns.RouteColor(key)
 			local pts = ns.SimpleLine(r)
@@ -172,6 +183,7 @@ function ns.RefreshWorldMap()
 			end
 		end
 	end
+	return nl, nm, nt
 end
 
 local pending
@@ -216,7 +228,9 @@ ns.On("ADDON_LOADED", function(name) if name == "Blizzard_WorldMap" then Init() 
 ns.On("SHOWN_CHANGED", Queue)
 ns.On("DRAW_CHANGED", Queue)
 ns.On("ROUTES_CHANGED", Queue)
-ns.On("EDIT_CHANGED", Queue)
+
+-- draw again soon (once, however often it is asked in one frame)
+ns.RedrawWorldMap = Queue
 
 -- open the world map on a route's zone
 function ns.OpenMapAt(key)
