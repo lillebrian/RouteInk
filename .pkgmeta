@@ -1,0 +1,14 @@
+package-as: RouteInk
+
+manual-changelog:
+  filename: CHANGELOG.md
+  markup-type: markdown
+
+ignore:
+  - tools
+  - docs
+  - ruter
+  - README.md
+  - .github
+  - .gitattributes
+  - .gitignore

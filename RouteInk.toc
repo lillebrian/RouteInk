@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: RouteInk
+## Notes: Draws farming routes on OpenMap's map with the quill and pins, and on the minimap. Ranks herb routes by gold per hour. /routeink
+## Version: @project-version@
+## Dependencies: OpenMap
+## OptionalDeps: TradeSkillMaster, Auctionator
+## SavedVariables: RouteInkDB
+
+Routes.lua
+RouteInk.lua
