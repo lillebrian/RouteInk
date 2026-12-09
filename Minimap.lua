@@ -86,10 +86,12 @@ local function Mark(i)
 end
 
 local function Update()
-	if #active == 0 then return end
+	if not ns.Draw.Get("minimap") then return end
 	local mapID, px, py = ns.PlayerPos()
 	if not mapID or (UnitOnTaxi and UnitOnTaxi("player")) then HideAll() return end
-	if mapID ~= activeMap then Rebuild() if #active == 0 then return end end
+	-- a new map without the game saying so (a cave, and out again): its routes, also after a map with none
+	if mapID ~= activeMap then Rebuild() end
+	if #active == 0 then return end
 	local radius = ViewRadius(Minimap:GetZoom())
 	local pix = Minimap:GetWidth() / 2
 	local k = pix / radius
