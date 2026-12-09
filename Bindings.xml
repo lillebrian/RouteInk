@@ -1,0 +1,8 @@
+<Bindings>
+	<Binding name="ROUTEINK_FARM" header="ROUTEINK" category="ADDONS">
+		RouteInk_ToggleFarm()
+	</Binding>
+	<Binding name="ROUTEINK_WINDOW" category="ADDONS">
+		RouteInk_ToggleWindow()
+	</Binding>
+</Bindings>

@@ -31,7 +31,13 @@ param(
   [int]    $HeaderRight = 530,                     # ... og til venstre for denne x (overskriftens bredde)
   [switch] $Optimize,                              # ny rute direkte gennem GatherMate2-fundene (kraever -Herb/-Ore)
   [int]    $MinNodes = 0,                          # -Optimize: mindst saa mange fund paa ruten (0 = som billedets rute)
-  [string] $Out = ""                               # mappe til resultater (standard: ved siden af billedet)
+  [string] $Out = "",                              # mappe til resultater (standard: ved siden af billedet)
+  [double] $Radius = 0.02,                         # -Optimize: klyngeradius, andel af kortets bredde
+  [double] $Far = 3,                               # -Optimize: stykker over Far*Radius fra fund (og billedets rute) koster ekstra
+  [double] $Penalty = 3,                           # -Optimize: ... saa mange gange deres laengde
+  [double] $LandFar = 0,                           # -Optimize: stykker over LandFar*Radius fra ALLE urter i zonen (vand, bjerg) koster ogsaa ekstra; 0 = fra
+  [int]    $Smooth = 2,                            # -Optimize: runder hjoerne-afrunding (Chaikin)
+  [switch] $NoWrite                                # skriv ikke ruten ind i RouteInk (til sweep.ps1)
 )
 
 Add-Type -AssemblyName PresentationCore, WindowsBase, System.Drawing
@@ -212,13 +218,19 @@ public static class OptRoute {
   // alt i billedpixels (ensartet skala). seedDist = afstand til billedets rute, nodeDist = afstand til naermeste fund:
   // stykker der er langt fra begge (fx bjerge/hav uden fund) koster ekstra, saa ruten holder sig hvor man kan gaa
   public static int Clusters, Kept, Weight;
+  // Far: stykker laengere end Far*R fra baade fund og billedets rute koster ekstra (Penalty gange deres laengde).
+  // LandDist/LandFar: afstand til naermeste fund af ALLE urter i zonen; stykker laengere end LandFar*R derfra er
+  // naesten altid vand eller bjerg (der vokser intet), og koster ogsaa ekstra. LandFar = 0: slaaet fra.
+  public static double Far = 3, Penalty = 3, LandFar = 0; public static int Smooth = 2; public static float[] LandDist;
   static double[] cx, cy; static int[] cw; static double[,] C;
   static double Edge(float[] seedDist, float[] nodeDist, int w, int h, double x0, double y0, double x1, double y1, double R) {
     double len = Math.Sqrt((x1-x0)*(x1-x0) + (y1-y0)*(y1-y0)), bad = 0; int n = Math.Max(1, (int)(len / 3));
     for (int k = 0; k <= n; k++) { int x = (int)(x0 + (x1-x0)*k/n), y = (int)(y0 + (y1-y0)*k/n);
       if (x < 0 || y < 0 || x >= w || y >= h) continue; int i = y*w + x;
-      if (nodeDist[i] > 3*R && seedDist[i] > 3*R) bad += len / (n + 1); }
-    return len + 3 * bad; }
+      bool far = nodeDist[i] > Far*R && seedDist[i] > Far*R;
+      bool dry = LandFar > 0 && LandDist != null && LandDist[i] > LandFar*R && seedDist[i] > Far*R;
+      if (far || dry) bad += len / (n + 1); }
+    return len + Penalty * bad; }
   static double Len(List<int> t) { double s = 0; for (int i = 0; i < t.Count; i++) s += C[t[i], t[(i+1) % t.Count]]; return s; }
   static int W(List<int> t) { int s = 0; foreach (int i in t) s += cw[i]; return s; }
   static void TwoOpt(List<int> t) { int n = t.Count; bool imp = true;
@@ -268,7 +280,7 @@ public static class OptRoute {
     // taet linje i hele pixels, lukket
     var px = new List<double>(); var py = new List<double>(); foreach (int i in t) { px.Add(cx[i]); py.Add(cy[i]); }
     // to runder Chaikin: runde hjoerner i stedet for savtakker (ruten gaar stadig taet forbi hver klynge)
-    for (int it = 0; it < 2; it++) { var qx = new List<double>(); var qy = new List<double>(); int n = px.Count;
+    for (int it = 0; it < Smooth; it++) { var qx = new List<double>(); var qy = new List<double>(); int n = px.Count;
       for (int i = 0; i < n; i++) { int j = (i+1) % n;
         qx.Add(0.75*px[i] + 0.25*px[j]); qy.Add(0.75*py[i] + 0.25*py[j]); qx.Add(0.25*px[i] + 0.75*px[j]); qy.Add(0.25*py[i] + 0.75*py[j]); }
       px = qx; py = qy; }
@@ -325,6 +337,25 @@ function Get-Nodes([string]$kind, [string]$nodeName) {
         $nodes.Add(@(([math]::Floor($c / 1e6) / 1e4), ([math]::Floor(($c % 1e6) / 100) / 1e4))) } } }
   if ($nodes.Count -lt 10) { throw "For faa fundsteder for '$nodeName' paa kort $MapID ($($nodes.Count))." }
   return ,$nodes
+}
+
+# alle urte-fundsteder paa kortet, uanset urt: hvor der vokser noget, er der land (til -LandFar)
+function Get-AllNodes {
+  $files = @((Join-Path $WoW 'Interface\AddOns\GatherMate2_Data\Forever\HerbalismData.lua'))
+  $files += Get-ChildItem (Join-Path $WoW 'WTF\Account\*\SavedVariables\GatherMate2.lua') -ErrorAction SilentlyContinue | ForEach-Object FullName
+  $seen = @{}; $all = New-Object System.Collections.Generic.List[double[]]
+  foreach ($f in $files) { if (-not (Test-Path $f)) { continue }
+    $inDb = $false; $inZone = $false
+    foreach ($l in [IO.File]::ReadLines($f)) {
+      if ($l -match '^\w*HerbDB = \{') { $inDb = $true; continue }
+      if ($inDb -and $l -match '^\}\s*$') { $inDb = $false; continue }
+      if (-not $inDb) { continue }
+      if ($l -match "^\s*\[$MapID\] = \{") { $inZone = $true; continue }
+      if ($inZone -and $l -match '^\s*\},?\s*$') { $inZone = $false; continue }
+      if ($inZone -and $l -match '\[(\d+)\] = \d+,') { $c = [int64]$matches[1]
+        $key = [math]::Floor($c / 100); if ($seen[$key]) { continue }; $seen[$key] = 1
+        $all.Add(@(([math]::Floor($c / 1e6) / 1e4), ([math]::Floor(($c % 1e6) / 100) / 1e4))) } } }
+  return ,$all
 }
 
 # billedpixel -> zonekoordinat (0..1)
@@ -391,7 +422,14 @@ if ($Optimize) {
     if ($x -ge 0 -and $y -ge 0 -and $x -lt $w -and $y -lt $h) { $ox.Add($x); $oy.Add($y); $nodePts.Add([int[]]@([int]$x, [int]$y)) } }
   $ndist = [GmFit]::DistMap($nodePts, $w, $h)
   $min = if ($MinNodes -gt 0) { $MinNodes } else { $imgNear }
-  $path = [OptRoute]::Run($ox.ToArray(), $oy.ToArray(), $dist, $ndist, $w, $h, (0.02 * $fsx), $min)
+  [OptRoute]::Far = $Far; [OptRoute]::Penalty = $Penalty; [OptRoute]::LandFar = $LandFar; [OptRoute]::Smooth = $Smooth
+  if ($LandFar -gt 0) {
+    $landPts = New-Object 'System.Collections.Generic.List[int[]]'
+    foreach ($nd in (Get-AllNodes)) { $x = $fox + $nd[0] * $fsx; $y = $foy + $nd[1] * $fsy
+      if ($x -ge 0 -and $y -ge 0 -and $x -lt $w -and $y -lt $h) { $landPts.Add([int[]]@([int]$x, [int]$y)) } }
+    [OptRoute]::LandDist = [GmFit]::DistMap($landPts, $w, $h)
+  }
+  $path = [OptRoute]::Run($ox.ToArray(), $oy.ToArray(), $dist, $ndist, $w, $h, ($Radius * $fsx), $min)
   $closed = $true
   $dist = [GmFit]::DistMap($path, $w, $h)
   $near = 0; foreach ($nd in $nodes) { $x = [int]($fox + $nd[0] * $fsx); $y = [int]($foy + $nd[1] * $fsy)
@@ -430,7 +468,7 @@ Set-Content -Path "$base-linje.txt" -Value ("$MapID|" + ($line -join ";")) -Enco
 
 # ruten skrevet ind i addon'en RouteInk (Interface\AddOns\RouteInk\Routes.lua): /routeink draw <navn> i spillet
 $rtDir = Join-Path $WoW 'Interface\AddOns\RouteInk'
-if (Test-Path $rtDir) {
+if (-not $NoWrite -and (Test-Path $rtDir)) {
   $rtFile = Join-Path $rtDir 'Routes.lua'
   $luaName = $Name -replace '[\\"]', ''
   $lineNums = for ($i = 0; $i -lt $path.Count; $i += 3) { $z = ToZone $path[$i]; $z.x.ToString('0.0000', $inv); $z.y.ToString('0.0000', $inv) }

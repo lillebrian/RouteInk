@@ -31,7 +31,8 @@ if (Test-Path (Join-Path $dist 'stage')) { Remove-Item (Join-Path $dist 'stage')
 New-Item -ItemType Directory -Force $stage | Out-Null
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
-foreach ($f in @("$name.toc") + $files) {
+$extra = @(if (Test-Path (Join-Path $root "Bindings.xml")) { "Bindings.xml" })   # WoW indlaeser den selv
+foreach ($f in @("$name.toc") + $files + $extra) {
   $from = Join-Path $root $f
   if (-not (Test-Path $from)) { throw "toc'en naevner $f, men filen findes ikke." }
   $to = Join-Path $stage $f

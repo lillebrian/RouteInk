@@ -1,10 +1,21 @@
 ## Interface: 16001
 ## Title: RouteInk
-## Notes: Draws farming routes on OpenMap's map with the quill and pins, and on the minimap. Ranks herb routes by gold per hour. /routeink
+## Notes: Draws the best farming routes on your map, ranked by gold per hour at the auction house's price now and in general. /ri
 ## Version: @project-version@
-## Dependencies: OpenMap
-## OptionalDeps: TradeSkillMaster, Auctionator
+## OptionalDeps: OpenMap, TradeSkillMaster, Auctionator, TomTom
 ## SavedVariables: RouteInkDB
+## IconTexture: Interface\Icons\INV_Misc_Map_01
+## AddonCompartmentFunc: RouteInk_OnAddonCompartmentClick
 
 Routes.lua
-RouteInk.lua
+Core.lua
+Estimate.lua
+WorldMap.lua
+Minimap.lua
+Farm.lua
+Integrations.lua
+Share.lua
+Widgets.lua
+Settings.lua
+UI.lua
+Slash.lua
