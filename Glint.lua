@@ -34,8 +34,9 @@ end
 local glow, active
 
 -- on: wanted at all; size, y: the look; saved: the player's own game settings while RouteInk's are on
-ns.Defaults("glint", { on = true, size = 1, y = 0 })
-local function Cfg() return ns.DB().glint end
+ns.GlintSettings = ns.Settings({ key = "glint", defaults = { on = true, size = 1, y = 0 }, optional = { saved = true },
+	changed = function(field) if field == "on" then ns.UpdateGlint() else ns.GlintRefresh() end end })
+local function Cfg() return ns.GlintSettings.Table() end
 
 -- before 0.2.0 was released the glint's settings were four loose fields
 ns.Upgrade(function(db)
@@ -210,9 +211,9 @@ ns.SettingsSection(50, "Glint on herbs", function(b)
 	b.Switch("Glint on the herb in front of you", "During farm mode or a measured run, the herb your Interact key would "
 		.. "pick (within 15 yards) glints. Blue: worth picking. Grey: RouteInk rides past it. Red: your skill is too "
 		.. "low. Uses the game's soft targeting, only while farming and never in combat; your own settings come back after.",
-		function() return Cfg().on end, function(v) Cfg().on = v ns.UpdateGlint() end)
+		function() return Cfg().on end, function(v) ns.GlintSettings.Set("on", v) end)
 	b.Row("Glint size (%)", nil, W.Stepper(b.parent, function() return math.floor(Cfg().size * 100 + 0.5) end,
-		function(v) Cfg().size = v / 100 ns.GlintRefresh() end, 50, 200, 10))
+		function(v) ns.GlintSettings.Set("size", v / 100) end, 50, 200, 10))
 	b.Row("Glint up or down (pixels)", "From the bottom of the herb's nameplate.", W.Stepper(b.parent,
-		function() return Cfg().y end, function(v) Cfg().y = v ns.GlintRefresh() end, -100, 100, 5))
+		function() return Cfg().y end, function(v) ns.GlintSettings.Set("y", v) end, -100, 100, 5))
 end)

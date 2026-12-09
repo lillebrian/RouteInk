@@ -85,7 +85,7 @@ function ns.SyncOpenMapNotes()
 	if not wm then return end
 	Remove(wm, nil)
 	if not ns.DB().openmapNotes then return end
-	for key in pairs(ns.DB().shown) do AddNotes(key) end
+	for _, key in ipairs(ns.ShownRoutes()) do AddNotes(key) end
 end
 
 ns.On("SHOWN_CHANGED", function(key, on)
@@ -115,11 +115,8 @@ ns.On("PLAYER_LOGIN", function()
 		id = "lines",
 		label = "RouteInk routes",
 		icon = "Interface\\Icons\\INV_Misc_Map_01",
-		get = function() return ns.DB().worldmap end,
-		set = function(v)
-			ns.DB().worldmap = v and true or false
-			ns.Fire("DRAW_CHANGED")
-		end,
+		get = function() return ns.Draw.Get("worldmap") end,
+		set = function(v) ns.Draw.Set("worldmap", v and true or false) end,
 		onRightClick = function() ns.ToggleWindow() end,
 		rightClickTip = "Open RouteInk",
 	})

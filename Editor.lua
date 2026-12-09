@@ -270,22 +270,18 @@ function ns.EditSave()
 	local W, H = ns.MapYards(E.map)
 	local line = Flat(E.pts)
 	local stats = ns.LineStats(r, line, E.closed, ns.Stats(E.key))
-	local db = ns.DB()
 	local from = (r.from or E.key):gsub(MINE .. "$", "")
-	db.custom[name] = {
+	local route = {
 		map = E.map, closed = E.closed, color = r.color, ink = r.ink, size = r.size,
 		line = line, pins = EvenPins(line, E.closed, W, H, PINS),
 		stats = stats, edited = time(), from = from,
 	}
 	if name ~= E.key then
-		if db.colors[E.key] and not db.colors[name] then
-			local c = db.colors[E.key]
-			db.colors[name] = { c[1], c[2], c[3], c[4] }
-		end
+		if not ns.OwnColor(name) and ns.OwnColor(E.key) then ns.SetRouteColor(name, ns.OwnColor(E.key)) end
 		if ns.IsShown(E.key) then ns.SetShown(E.key, false) end
 	end
 	E = nil
-	ns.Fire("ROUTES_CHANGED")
+	ns.SaveRoutes({ [name] = route })
 	if not ns.IsShown(name) then ns.SetShown(name, true) end
 	Changed()
 	ns.Fire("EDIT_SAVED", name)

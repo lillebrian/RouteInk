@@ -8,9 +8,6 @@ local A = ns.ACCENT
 local Say = ns.Say
 
 local function DB() return ns.DB() end
-local function Est() return ns.Est() end
-local function Draw() ns.Fire("DRAW_CHANGED") end
-local function Changed() ns.Fire("EST_CHANGED") end
 
 ns.Defaults("button", { hide = false, angle = 200 })   -- the minimap button
 
@@ -88,63 +85,59 @@ end
 
 ------------------------------------------------------------------ drawing
 ns.SettingsSection(10, "Drawing", function(b)
-	local parent = b.parent
+	local parent, D = b.parent, ns.Draw
+	local function get(field) return function() return D.Get(field) end end
+	local function set(field) return function(v) D.Set(field, v) end end
 	b.RefreshOn("DRAW_CHANGED")
 	b.Switch("Routes on the world map", "RouteInk draws the routes itself: on Blizzard's map, and on OpenMap's when it's on.",
-		function() return DB().worldmap end, function(v) DB().worldmap = v Draw() end)
-	b.Switch("Also on the continent's map", nil, function() return DB().continent end, function(v) DB().continent = v Draw() end, 50)
-	b.Switch("Waypoint markers", nil, function() return DB().mapPins end, function(v) DB().mapPins = v Draw() end, 50)
-	b.Switch("Route names", "The route's name at its start.", function() return DB().mapLabels end,
-		function(v) DB().mapLabels = v Draw() end, 50)
+		get("worldmap"), set("worldmap"))
+	b.Switch("Also on the continent's map", nil, get("continent"), set("continent"), 50)
+	b.Switch("Waypoint markers", nil, get("mapPins"), set("mapPins"), 50)
+	b.Switch("Route names", "The route's name at its start.", get("mapLabels"), set("mapLabels"), 50)
 	b.Switch("Routes on the minimap", "The drawn routes of the zone you're in, as a line around you.",
-		function() return DB().minimap end, function(v) DB().minimap = v Draw() end)
-	b.Row("Line width", nil, W.Stepper(parent, function() return DB().width end,
-		function(v) DB().width = v Draw() end, 1, 10, 1))
+		get("minimap"), set("minimap"))
+	b.Row("Line width", nil, W.Stepper(parent, get("width"), set("width"), 1, 10, 1))
 	b.Row("Colour of routes without their own", "Each route can have its own colour: pick a route, then its colour.",
-		W.Swatch(parent, function() local c = DB().color return c[1], c[2], c[3], c[4] end,
-			function(r, g, bl, a) DB().color = { r, g, bl, a } ns.Fire("SHOWN_CHANGED") end))
+		W.Swatch(parent, function() local c = D.Get("color") return c[1], c[2], c[3], c[4] end,
+			function(r, g, bl, a) D.Set("color", { r, g, bl, a }) end))
 	b.Switch("Minimap button", "Left-click opens RouteInk, right-click turns the drawn routes on and off. Drag to move it.",
 		function() return not DB().button.hide end, function(v) DB().button.hide = not v ns.UpdateMinimapButton() end)
 end)
 
 ------------------------------------------------------------------ gold per hour
 ns.SettingsSection(20, "Gold per hour", function(b)
-	local parent = b.parent
+	local parent, E = b.parent, ns.EstSettings
+	local function get(field, scale) return function() local v = E.Get(field) return scale and v / scale or v end end
+	local function set(field, scale) return function(v) E.Set(field, scale and v * scale or v) end end
 	b.RefreshOn("EST_CHANGED")
 	b.RefreshOn("SKILL_LINES_CHANGED")
 	local speeds = {}
 	for _, s in ipairs(ns.SPEEDS) do speeds[#speeds + 1] = { s.key, s.label } end
 	b.Row("Speed", "How fast you ride the routes. The list ranks them at this speed.",
-		W.Segmented(parent, speeds, function() return Est().speed end, function(v) Est().speed = v Changed() end, 270))
+		W.Segmented(parent, speeds, get("speed"), function(v) E.Set("speed", v) end, 270))
 	b.Row("Spawn points with a herb (%)", "The share that has a herb when you ride past. Measure a run to see what fits.",
-		W.Stepper(parent, function() return math.floor(Est().active * 100 + 0.5) end,
-			function(v) Est().active = v / 100 Changed() end, 1, 100, 1))
-	b.Row("Herbs per node", nil, W.Stepper(parent, function() return Est().yield end,
-		function(v) Est().yield = v Changed() end, 0.5, 10, 0.5, "%.1f"))
+		W.Stepper(parent, function() return math.floor(E.Get("active") * 100 + 0.5) end, set("active", 1 / 100), 1, 100, 1))
+	b.Row("Herbs per node", nil, W.Stepper(parent, get("yield"), set("yield"), 0.5, 10, 0.5, "%.1f"))
 	b.Row("Respawn (minutes)", "A lap shorter than this waits for the herbs to come back. The Measure page shows what you've seen.",
-		W.Stepper(parent, function() return Est().respawn / 60 end,
-			function(v) Est().respawn = v * 60 Changed() end, 0.5, 60, 0.5, "%.1f"))
-	b.Row("Seconds per node, mounted", "Dismount, gather, loot, mount up.", W.Stepper(parent, function() return Est().gatherMount end,
-		function(v) Est().gatherMount = v Changed() end, 1, 30, 1))
-	b.Row("Seconds per node, on foot", nil, W.Stepper(parent, function() return Est().gatherWalk end,
-		function(v) Est().gatherWalk = v Changed() end, 1, 30, 1))
+		W.Stepper(parent, get("respawn", 60), set("respawn", 60), 0.5, 60, 0.5, "%.1f"))
+	b.Row("Seconds per node, mounted", "Dismount, gather, loot, mount up.",
+		W.Stepper(parent, get("gatherMount"), set("gatherMount"), 1, 30, 1))
+	b.Row("Seconds per node, on foot", nil, W.Stepper(parent, get("gatherWalk"), set("gatherWalk"), 1, 30, 1))
 	-- skill: read from the game, or set by hand
 	local skillBox = CreateFrame("Frame", nil, parent)
 	skillBox:SetSize(260, 24)
-	local auto = W.Chip(skillBox, "Auto", 56, function() return type(Est().skill) ~= "number" end, function(v)
-		if v then Est().skill = nil else Est().skill = ns.HerbSkill() or 300 end
-		Changed()
+	local auto = W.Chip(skillBox, "Auto", 56, function() return type(E.Get("skill")) ~= "number" end, function(v)
+		E.Set("skill", not v and (ns.HerbSkill() or 300) or nil)
 	end, "Read your Herbalism skill from the game.")
 	auto:SetPoint("LEFT")
-	local skill = W.Stepper(skillBox, function() return ns.HerbSkill() end,
-		function(v) Est().skill = v Changed() end, 1, 300, 5)
+	local skill = W.Stepper(skillBox, function() return ns.HerbSkill() end, function(v) E.Set("skill", v) end, 1, 300, 5)
 	skill:SetPoint("LEFT", auto, "RIGHT", 8, 0)
 	local seen = W.Text(skillBox, "GameFontHighlightSmall", nil, C.desc)
 	seen:SetPoint("LEFT", skill, "RIGHT", 8, 0)
 	function skillBox:Refresh()
 		auto:Refresh()
 		skill:Refresh()
-		local byHand = type(Est().skill) == "number"
+		local byHand = type(E.Get("skill")) == "number"
 		skill:SetEnabled(byHand)
 		seen:SetText(byHand and "" or (ns.HerbSkill() and "from the game" or "|cffff6655not found|r"))
 	end
@@ -153,15 +146,14 @@ end)
 
 ------------------------------------------------------------------ prices
 ns.SettingsSection(30, "Auction house prices", function(b)
-	local parent = b.parent
+	local parent, E = b.parent, ns.EstSettings
 	b.RefreshOn("EST_CHANGED")
 	local function source(field, label, desc)
-		b.Row(label, desc, W.TextBox(parent, 200, function() return Est()[field] end, function(v)
+		b.Row(label, desc, W.TextBox(parent, 200, function() return E.Get(field) end, function(v)
 			if v == "" then return end
 			local ok, err = ns.ValidPriceSource(v)
 			if not ok then Say("TSM doesn't know '%s': %s", v, tostring(err)) return end
-			Est()[field] = v
-			Changed()
+			E.Set(field, v)
 		end))
 	end
 	source("priceNow", "Price now", "A TSM price source for today's price: DBMinBuyout or DBRecent. Without TSM: Auctionator's last scan.")
@@ -173,11 +165,7 @@ ns.SettingsSection(30, "Auction house prices", function(b)
 	end
 	b.Place(found, 28)
 	b.Place(W.Button(parent, "Reset gold per hour to defaults", 220, function()
-		W.Confirm("Put the gold-per-hour guesses and price sources back to their defaults?", function()
-			DB().est = {}
-			ns.Fill(DB().est, ns.DEFAULTS.est)
-			Changed()
-		end)
+		W.Confirm("Put the gold-per-hour guesses and price sources back to their defaults?", E.Reset)
 	end, nil, "danger"), 34)
 end)
 
@@ -277,10 +265,9 @@ local function CreateButton()
 	border:SetPoint("TOPLEFT")
 	button:SetScript("OnClick", function(_, which)
 		if which == "RightButton" then
-			local db = DB()
-			local on = not (db.worldmap or db.minimap)
-			db.worldmap, db.minimap = on, on
-			Draw()
+			local on = not (ns.Draw.Get("worldmap") or ns.Draw.Get("minimap"))
+			ns.Draw.Set("worldmap", on)
+			ns.Draw.Set("minimap", on)
 			Say("Routes on the map %s.", on and "on" or "off")
 		elseif which == "MiddleButton" then
 			ns.FarmMode()

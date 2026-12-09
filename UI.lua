@@ -370,7 +370,7 @@ local function BuildRoutes(page)
 	local speeds = {}
 	for _, s in ipairs(ns.SPEEDS) do speeds[#speeds + 1] = { s.key, s.label } end
 	page.speed = W.Segmented(page, speeds, function() return ns.Est().speed end,
-		function(v) ns.Est().speed = v ns.Fire("EST_CHANGED") end, 270)
+		function(v) ns.EstSettings.Set("speed", v) end, 270)
 	page.speed:SetPoint("LEFT", search, "RIGHT", 14, 0)
 	page.zone = W.Chip(page, "This zone", 90, function() return UIDB().zoneOnly end,
 		function(v) UIDB().zoneOnly = v Refresh() end, "Only routes in the zone you're in.")
@@ -463,12 +463,10 @@ local function BuildRoutes(page)
 	d.tomtom = W.Button(b, "To TomTom", half, function() ns.SendToTomTom(selected) end, "The route's waypoints as TomTom waypoints, for its arrow.")
 	local colourLabel = W.Text(b, "GameFontHighlightSmall", "Colour", C.desc)
 	d.swatch = W.Swatch(b, function() return ns.RouteColor(selected) end, function(r, g, bl, a)
-		ns.DB().colors[selected] = { r, g, bl, a }
-		ns.Fire("SHOWN_CHANGED", selected, ns.IsShown(selected))
+		ns.SetRouteColor(selected, r, g, bl, a)
 	end)
 	local default = W.Button(b, "Default", 64, function()
-		ns.DB().colors[selected] = nil
-		ns.Fire("SHOWN_CHANGED", selected, ns.IsShown(selected))
+		ns.SetRouteColor(selected, nil)
 	end, "Back to the route's own colour.")
 	default:SetHeight(22)
 	d.delete = W.Button(b, "Delete", 70, function()
@@ -650,9 +648,7 @@ local function BuildShare(page)
 	local exSel = W.Button(card, "Export picked", 120, function() export({ selected }, "Pick a route on the Routes page first.") end)
 	exSel:SetPoint("LEFT", import, "RIGHT", 12, 0)
 	local exDrawn = W.Button(card, "Export drawn", 120, function()
-		local keys = {}
-		for k in pairs(ns.DB().shown) do keys[#keys + 1] = k end
-		export(keys, "No routes drawn.")
+		export(ns.ShownRoutes(), "No routes drawn.")
 	end)
 	exDrawn:SetPoint("LEFT", exSel, "RIGHT", 6, 0)
 	local exMine = W.Button(card, "Export imported", 130, function()
@@ -971,6 +967,7 @@ end
 ns.On("RUN_CHANGED", function() ns.UpdateRunWindow() ns.RefreshWindow() end)
 ns.On("ROUTES_CHANGED", function() ns.RefreshWindow() end)
 ns.On("SHOWN_CHANGED", function() ns.RefreshWindow() end)
+ns.On("DRAW_CHANGED", function() ns.RefreshWindow() end)        -- the default colour
 ns.On("EDIT_CHANGED", function() ns.RefreshWindow() end)
 ns.On("EDIT_SAVED", function(key) selected = key ns.RefreshWindow() end)
 ns.On("EST_CHANGED", function() ns.RefreshWindow() end)

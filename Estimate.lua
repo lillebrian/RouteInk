@@ -7,10 +7,11 @@
 local _, ns = ...
 local Say = ns.Say
 
-ns.Event("EST_CHANGED")      -- an estimate setting, a price source or a herb choice changed
+local EST_CHANGED = ns.Event("EST_CHANGED")   -- an estimate setting (field, value), a price source or a herb choice changed
 ns.Event("RUN_CHANGED")      -- a measured run started, stopped or picked something
 
-ns.Defaults("est", {
+-- the guesses behind gold per hour and the price sources; change them with ns.EstSettings.Set(field, v)
+ns.EstSettings = ns.Settings({ key = "est", event = EST_CHANGED, optional = { skill = true }, defaults = {
 	active = 0.15,       -- share of spawn points that have a herb when you ride past
 	yield = 2,           -- herbs per node
 	respawn = 300,       -- seconds before a picked herb is back somewhere (caps short loops)
@@ -19,7 +20,8 @@ ns.Defaults("est", {
 	priceNow = "DBMinBuyout",   -- TSM price source for "now"
 	priceGeneral = "DBMarket",  -- TSM price source for "general"
 	speed = "60",        -- speed the list and /ri top use
-})
+	skill = nil,         -- your Herbalism skill set by hand (nil: read from the game)
+} })
 ns.Defaults("items", {})      -- herb name -> item id, for herbs not in the built-in list
 ns.Defaults("runs", {})       -- measured runs per route
 ns.Defaults("herbPick", {})   -- your own choice per herb: true = always pick it, false = never (nil: RouteInk decides)
@@ -463,7 +465,7 @@ function ns.StartRun(name)
 	local key = ns.Find(name)
 	if not key then
 		local here = ns.PlayerPos()
-		for k in pairs(ns.DB().shown) do
+		for _, k in ipairs(ns.ShownRoutes()) do
 			local _, r = ns.Find(k)
 			if r and r.map == here then key = k break end
 		end

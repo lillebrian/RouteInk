@@ -6,11 +6,13 @@
 local _, ns = ...
 
 local FARM_CHANGED = ns.Event("FARM_CHANGED")   -- farm mode went on or off (true / false)
-ns.Defaults("farm", { size = 0.55, alpha = 0.7, y = -30 })   -- share of the screen height, see-through, up/down
+-- the look of farm mode: share of the screen height, see-through, up/down
+ns.FarmSettings = ns.Settings({ key = "farm", defaults = { size = 0.55, alpha = 0.7, y = -30 },
+	changed = function() ns.UpdateFarm() end })
 
 local hud, saved
 
-local function Cfg() return ns.DB().farm end
+local function Cfg() return ns.FarmSettings.Table() end
 
 --------------------------------------------------------------------------------
 -- Only the map: while farming, the minimap's ring, its buttons and other addons' minimap buttons are hidden, and
@@ -138,7 +140,7 @@ ns.SettingsSection(40, "Farm mode", function(b)
 		function() return ns.IsFarming() end, function(v) ns.FarmMode(v) end)
 	local function field(name, scale)
 		return function() return math.floor(Cfg()[name] * scale + 0.5) end,
-			function(v) Cfg()[name] = v / scale ns.UpdateFarm() end
+			function(v) ns.FarmSettings.Set(name, v / scale) end
 	end
 	local g, s = field("size", 100)
 	b.Row("Size (% of the screen's height)", nil, W.Stepper(b.parent, g, s, 20, 100, 5))

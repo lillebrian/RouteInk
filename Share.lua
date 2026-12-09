@@ -122,27 +122,23 @@ end
 --   built-in route gets " (imported)" added
 function ns.Import(text)
 	local found, problems = ns.Decode(text)
-	local db, names = ns.DB(), {}
+	local routes, names = {}, {}
 	for _, d in ipairs(found) do
 		local name = d.name
 		if RouteInkRoutes and RouteInkRoutes[name] then name = name .. " (imported)" end
 		local r = d.route
 		r.stats, r.imported = d.stats, time()
-		db.custom[name] = r
+		routes[name] = r
 		names[#names + 1] = name
 	end
-	if #names > 0 then ns.Fire("ROUTES_CHANGED") end
+	ns.SaveRoutes(routes)
 	return names, problems
 end
 
 -- delete a route you imported (built-in routes can't be deleted)
 function ns.DeleteRoute(key)
 	local k = ns.Find(key)
-	if not k or not ns.IsCustom(k) then return false end
-	if ns.IsShown(k) then ns.SetShown(k, false) end
-	local db = ns.DB()
-	db.custom[k], db.colors[k] = nil, nil
-	ns.Fire("ROUTES_CHANGED")
+	if not k or not ns.RemoveRoute(k) then return false end
 	Say("'%s' deleted.", k)
 	return true
 end

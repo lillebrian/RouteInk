@@ -37,8 +37,8 @@ Where a change today touches more than it should:
 | # | Problem | Why it breaks things | Where |
 | --- | --- | --- | --- |
 | A | ~~Core must list every internal event name (`INTERNAL`) and every default (`DEFAULTS`).~~ Fixed in step 1. | Each new feature edits Core; a missing name silently registers a WoW event instead. | `Core.lua` |
-| B | Settings, slash commands and UI write other modules' saved fields directly (`DB().farm.size = ...`, `db.worldmap, db.minimap = on, on`) and then remember to call the right refresh. | Forgetting the refresh leaves the game showing old state; renaming a field breaks four files. | `Settings.lua`, `Slash.lua`, `UI.lua`, `Integrations.lua` |
-| C | `DB().shown` (which routes are drawn) is written by six modules. | No single place decides what "shown" means or fires `SHOWN_CHANGED`. | Core, Estimate, Integrations, Minimap, UI, WorldMap |
+| B | ~~Settings, slash commands and UI write other modules' saved fields directly (`DB().farm.size = ...`, `db.worldmap, db.minimap = on, on`) and then remember to call the right refresh.~~ Fixed in step 2. | Forgetting the refresh leaves the game showing old state; renaming a field breaks four files. | `Settings.lua`, `Slash.lua`, `UI.lua`, `Integrations.lua` |
+| C | ~~`DB().shown` (which routes are drawn) is written by six modules.~~ Fixed in step 2. | No single place decides what "shown" means or fires `SHOWN_CHANGED`. | Core, Estimate, Integrations, Minimap, UI, WorldMap |
 | D | ~~`Settings.lua` hard-codes every section; `Slash.lua` hard-codes every command.~~ Fixed in step 1. | Every feature edits both. | `Settings.lua`, `Slash.lua` |
 | E | `UI.lua` (970 lines) holds four pages, the details card and the run window; `Estimate.lua` (565 lines) mixes price addons, the maths and run tracking. | Hard to change one part without reading all of it; the maths can't be tested apart from the WoW calls. | `UI.lua`, `Estimate.lua` |
 | F | `Editor` and `WorldMap` call each other. | A cycle: neither can change its API alone. | `Editor.lua`, `WorldMap.lua` |
@@ -64,16 +64,19 @@ Each step keeps `tools/check.ps1` green and can ship on its own. The order puts 
    - Editor (its events)
 
    Section orders in use are 10, 20, 30 (Settings.lua), 40 (Farm), 50 (Glint) and 60 (OpenMap).
-2. **Owned state with setters (B, C).** Each module exposes `Get`/`Set` for its settings and fires its own change event; `Shown` gets one owner (`ns.SetShown` already exists: make it the only writer). Settings and slash commands call setters only.
+2. **Owned state with setters (B, C). Done.** `ns.Settings({ key, defaults, event, changed, optional })` makes a part's saved settings and returns `Get`, `Set`, `Toggle`, `Reset` and `Table` (read only). `Set` refuses unknown fields, does nothing when the value is the same, and otherwise runs `changed` and fires `event` with the field and value.
+   - Owners: `ns.Draw` (Core; the drawing settings, now in `RouteInkDB.draw`), `ns.EstSettings` (Estimate), `ns.FarmSettings` (Farm), `ns.GlintSettings` (Glint).
+   - The routes are the kernel's: `ns.SetShown` / `ns.ShownRoutes`, `ns.SetRouteColor` / `ns.OwnColor`, `ns.SaveRoutes`, `ns.RemoveRoute`. No other file writes `shown`, `colors` or `custom`.
+   - Settings, `/ri set`, the minimap button, OpenMap's toggle, the editor, import and the window call these only.
 3. **Split the big files (E).** `Estimate.lua` into `Prices.lua`, `Model.lua` (pure), `Runs.lua`; `UI.lua` into `UI/Window.lua`, `UI/Routes.lua`, `UI/Measure.lua`, `UI/Share.lua`, `UI/RunWindow.lua`.
 4. **Break the Editor/WorldMap cycle (F).** WorldMap draws whatever `ns.DrawLayers()` returns; the editor adds a layer and fires an event.
 5. **One tools library (G).** `tools/lib/RouteInk.Tools.psm1` with zone sizes, herb ids, the GatherMate2 parser and the C# helpers; the scripts import it.
 6. **Tests per module (H).** `tools/test/<module>_test.lua`, each with a fresh stub and namespace, run by `check.ps1`.
 
-## Adding a feature (after step 1)
+## Adding a feature
 
 1. New file `Feature.lua`, listed in `RouteInk.toc`.
-2. In it: `ns.Defaults("feature", {...})`, its logic, `ns.SettingsSection(order, build)` if it has settings, `ns.Command(...)` if it has a command, and `ns.On(...)` for the events it reacts to.
+2. In it: `ns.FeatureSettings = ns.Settings({ key = "feature", defaults = {...}, changed = ... })`, its logic, `ns.SettingsSection(order, build)` if it has settings, `ns.Command(...)` if it has a command, and `ns.On(...)` for the events it reacts to.
 3. A test file `tools/test/feature_test.lua`.
 4. A line in `CHANGELOG.md`.
 

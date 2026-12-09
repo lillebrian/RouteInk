@@ -31,13 +31,12 @@ local function Rebuild()
 	wipe(active)
 	activeMap = nil
 	HideAll()
-	local db = ns.DB()
-	if not db.minimap then return end
+	if not ns.Draw.Get("minimap") then return end
 	local mapID = ns.PlayerPos()
 	if not mapID then return end
 	activeMap = mapID
 	W, H = ns.MapYards(mapID)
-	for key in pairs(db.shown) do
+	for _, key in ipairs(ns.ShownRoutes()) do
 		local _, r = ns.Find(key)
 		if r and r.map == mapID and r.line and #r.line >= 4 then
 			local src, pts = ns.SimpleLine(r), {}
@@ -108,7 +107,7 @@ local function Update()
 		return east, north, east * east + north * north
 	end
 	local lim = (radius * 0.97) ^ 2
-	local width = math.max(1, (ns.DB().width or 3) * 0.8)
+	local width = math.max(1, (ns.Draw.Get("width") or 3) * 0.8)
 	local nl, nm = 0, 0
 	for _, route in ipairs(active) do
 		local c = route.color

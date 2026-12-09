@@ -15,18 +15,12 @@ function ns.Say(msg, ...) print(PREFIX .. (select("#", ...) > 0 and msg:format(.
 -- Saved settings (RouteInkDB, per account)
 --------------------------------------------------------------------------------
 
--- the settings the kernel and the map drawing share; every other part adds its own with ns.Defaults
+-- the routes the kernel owns (change them only through the functions under "Routes" below);
+-- every other part adds its own settings with ns.Settings or ns.Defaults
 ns.DEFAULTS = {
 	shown = {},              -- routes drawn: [name] = true
 	colors = {},             -- your colour per route: [name] = { r, g, b, a }
 	custom = {},             -- imported routes: [name] = { map, closed, line, pins, stats, ... }
-	worldmap = true,         -- draw on the world map
-	continent = true,        -- ... also on the continent's map
-	mapPins = true,          -- waypoint markers on the world map
-	mapLabels = true,        -- the route's name at its start on the world map
-	minimap = true,          -- the line on the minimap
-	width = 3,               -- line width
-	color = { 0.35, 0.95, 0.35, 0.9 },   -- colour of routes without one of their own
 }
 
 local function Fill(dst, src)
@@ -65,6 +59,49 @@ end
 function ns.Upgrade(fn)
 	upgrades[#upgrades + 1] = fn
 	if filled then fn(filled) Fill(filled, ns.DEFAULTS) end
+end
+
+-- a part's saved settings with one owner. The part makes them, everyone else reads and changes them through
+-- the object it returns, and each change runs the part's `changed` and fires its `event` (field, value):
+--   S = ns.Settings({ key = "farm", defaults = { ... }, event = "FARM_CHANGED", changed = fn(field, v),
+--                     optional = { skill = true } })   -- fields that may be nil
+--   S.Get(field), S.Set(field, v), S.Toggle(field), S.Reset() (all back to defaults; field is nil),
+--   S.Table() (the saved table, to read many fields at once; don't write it from outside the part)
+function ns.Settings(spec)
+	local key, defaults, optional = spec.key, spec.defaults, spec.optional or {}
+	ns.Defaults(key, defaults)
+	local S = {}
+	local function T() return ns.DB()[key] end
+	local function Check(field)
+		if defaults[field] == nil and not optional[field] then
+			error(("RouteInk: '%s' is not one of the %s settings"):format(tostring(field), key), 3)
+		end
+	end
+	local function Changed(field, v)
+		if spec.changed then spec.changed(field, v) end
+		if spec.event then ns.Fire(spec.event, field, v) end
+	end
+	function S.Get(field) Check(field) return T()[field] end
+	function S.Set(field, v)
+		Check(field)
+		local t = T()
+		if t[field] == v then return end
+		t[field] = v
+		Changed(field, v)
+	end
+	function S.Toggle(field)
+		Check(field)
+		S.Set(field, not T()[field])
+		return T()[field]
+	end
+	function S.Reset()
+		local t = T()
+		for k in pairs(t) do t[k] = nil end
+		Fill(t, defaults)
+		Changed(nil)
+	end
+	function S.Table() return T() end
+	return S
 end
 
 function ns.Est() return ns.DB().est end
@@ -108,7 +145,28 @@ eventFrame:SetScript("OnEvent", function(_, event, ...) ns.Fire(event, ...) end)
 ns.Event("RI_READY")         -- the saved settings are loaded
 ns.Event("ROUTES_CHANGED")   -- routes added or deleted
 ns.Event("SHOWN_CHANGED")    -- a route was drawn or taken off, or a route's colour changed
-ns.Event("DRAW_CHANGED")     -- a drawing setting changed (world map, minimap, width, ...)
+ns.Event("DRAW_CHANGED")     -- a drawing setting changed (world map, minimap, width, ...): field, value
+
+-- how routes are drawn; WorldMap and Minimap read these, the settings page and commands change them
+ns.Draw = ns.Settings({ key = "draw", event = "DRAW_CHANGED", defaults = {
+	worldmap = true,         -- draw on the world map
+	continent = true,        -- ... also on the continent's map
+	mapPins = true,          -- waypoint markers on the world map
+	mapLabels = true,        -- the route's name at its start on the world map
+	minimap = true,          -- the line on the minimap
+	width = 3,               -- line width
+	color = { 0.35, 0.95, 0.35, 0.9 },   -- colour of routes without one of their own
+} })
+
+-- before 0.2.0 was released the drawing settings were loose fields
+ns.Upgrade(function(db)
+	if type(db.draw) == "table" then return end
+	local d = {}
+	for _, k in ipairs({ "worldmap", "continent", "mapPins", "mapLabels", "minimap", "width", "color" }) do
+		d[k], db[k] = db[k], nil
+	end
+	db.draw = d
+end)
 
 --------------------------------------------------------------------------------
 -- Registries: the settings page and the slash commands are built from what the parts add here
@@ -222,15 +280,29 @@ local PALETTE = {
 }
 
 function ns.RouteColor(key)
-	local c = ns.DB().colors[key]
-	if type(c) == "table" and c[1] then return c[1], c[2], c[3], c[4] or 0.9 end
+	local cr, cg, cb, ca = ns.OwnColor(key)
+	if cr then return cr, cg, cb, ca end
 	local _, r = ns.Find(key)
+	local c
 	local p = r and PALETTE[r.color]
 	if p and r.color ~= 3 then return p[1], p[2], p[3], p[4] end
-	c = ns.DB().color
+	c = ns.Draw.Get("color")
 	return c[1], c[2], c[3], c[4] or 0.9
 end
 
+-- the colour you gave a route (nil: its own or the default)
+function ns.OwnColor(key)
+	local c = ns.DB().colors[key]
+	if type(c) == "table" and c[1] then return c[1], c[2], c[3], c[4] or 0.9 end
+end
+
+-- give a route your own colour; no r puts its own colour back
+function ns.SetRouteColor(key, r, g, b, a)
+	ns.DB().colors[key] = r and { r, g, b, a } or nil
+	ns.Fire("SHOWN_CHANGED", key, ns.IsShown(key))
+end
+
+-- the only writer of which routes are drawn
 function ns.SetShown(key, on)
 	local db = ns.DB()
 	db.shown[key] = on and true or nil
@@ -238,6 +310,31 @@ function ns.SetShown(key, on)
 end
 
 function ns.IsShown(key) return ns.DB().shown[key] == true end
+
+-- the names of the drawn routes, sorted
+function ns.ShownRoutes()
+	local list = {}
+	for key in pairs(ns.DB().shown) do list[#list + 1] = key end
+	table.sort(list)
+	return list
+end
+
+-- save routes you imported or edited: { [name] = route, ... }; one ROUTES_CHANGED for all of them
+function ns.SaveRoutes(routes)
+	local custom = ns.DB().custom
+	for key, r in pairs(routes) do custom[key] = r end
+	if next(routes) then ns.Fire("ROUTES_CHANGED") end
+end
+
+-- forget a route you imported or edited, with its colour, and take it off the map
+function ns.RemoveRoute(key)
+	if not ns.IsCustom(key) then return false end
+	if ns.IsShown(key) then ns.SetShown(key, false) end
+	local db = ns.DB()
+	db.custom[key], db.colors[key] = nil, nil
+	ns.Fire("ROUTES_CHANGED")
+	return true
+end
 
 --------------------------------------------------------------------------------
 -- Map helpers

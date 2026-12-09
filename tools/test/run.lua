@@ -125,8 +125,7 @@ ns.RefreshWorldMap()
 WorldMapFrame:SetMapID(1435)
 ns.RefreshWorldMap()
 runUpdates()
-ns.DB().continent = false
-ns.Fire("DRAW_CHANGED")
+ns.Draw.Set("continent", false)
 runUpdates()
 ns.OpenMapAt("Wintersbite Alterac")
 ok(WorldMapFrame:GetMapID() == swamp.map or true, "open map")
@@ -235,7 +234,7 @@ click("Reset gold per hour to defaults")
 Stub.lastPopup.data()
 click("Remove them")
 -- every switch twice (back where it was), every stepper and chip
-local before = ns.DB().worldmap
+local before = ns.Draw.Get("worldmap")
 local switches = 0
 for _, f in ipairs(Stub.frames) do
 	local sc = f._scripts
@@ -244,7 +243,7 @@ for _, f in ipairs(Stub.frames) do
 	end
 end
 ok(switches == 18, "switches found: " .. switches)
-ok(ns.DB().worldmap == before, "switch clicked twice is back")
+ok(ns.Draw.Get("worldmap") == before, "switch clicked twice is back")
 for _, f in ipairs(Stub.frames) do
 	if f._scripts.OnMouseWheel then Stub.Run(f, "OnMouseWheel", 1) Stub.Run(f, "OnMouseWheel", -1) end
 end
@@ -310,8 +309,7 @@ local home = {}
 Minimap:SetParent(home)
 ns.FarmMode(true)
 ok(ns.IsFarming() and Minimap:GetParent() == RouteInkFarmHud, "farm mode moves the minimap")
-ns.DB().farm.size = 0.8
-ns.UpdateFarm()
+ns.FarmSettings.Set("size", 0.8)
 runUpdates()
 RouteInk_ToggleFarm()
 ok(not ns.IsFarming() and Minimap:GetParent() == home, "and puts it back")
@@ -447,6 +445,60 @@ do
 	local help = table.concat(printed, "\n")
 	ok(help:find("/ri testcmd", 1, true) and help:find("/ri farm", 1, true) and help:find("/ri config", 1, true),
 		"registry: /ri help lists every part's commands")
+end
+
+-- owned settings: one owner writes, everyone else goes through its setters, and each change says so
+do
+	local S = ns.Settings({ key = "testOwned", defaults = { n = 1, on = true }, event = ns.Event("TEST_OWNED"),
+		optional = { maybe = true } })
+	local fired, last = 0, nil
+	ns.On("TEST_OWNED", function(field, v) fired, last = fired + 1, tostring(field) .. "=" .. tostring(v) end)
+	S.Set("n", 5)
+	ok(S.Get("n") == 5 and fired == 1 and last == "n=5", "owned: Set writes and fires field, value")
+	S.Set("n", 5)
+	ok(fired == 1, "owned: setting the same value fires nothing")
+	ok(S.Toggle("on") == false and S.Get("on") == false, "owned: Toggle flips and returns the new value")
+	S.Set("maybe", 3)
+	ok(S.Get("maybe") == 3, "owned: an optional field may be set")
+	ok(not pcall(S.Set, "typo", 1) and not pcall(S.Get, "typo"), "owned: an unknown field is an error")
+	S.Reset()
+	ok(S.Get("n") == 1 and S.Get("on") == true and S.Get("maybe") == nil, "owned: Reset puts the defaults back")
+
+	-- drawing: the old loose fields move into draw; changes fire DRAW_CHANGED with the field
+	local saved = RouteInkDB
+	RouteInkDB = { worldmap = false, width = 7, color = { 1, 0, 0, 1 } }
+	for k, v in pairs(saved) do if k ~= "draw" then RouteInkDB[k] = RouteInkDB[k] == nil and v or RouteInkDB[k] end end
+	local db = ns.DB()
+	ok(db.draw.worldmap == false and db.draw.width == 7 and db.draw.color[1] == 1 and db.draw.minimap == true
+		and db.worldmap == nil and db.width == nil, "owned: old drawing settings upgraded")
+	db.draw = saved.draw
+	local got
+	ns.On("DRAW_CHANGED", function(field) got = field end)
+	ns.Draw.Set("width", 4)
+	ok(got == "width" and ns.Draw.Get("width") == 4, "owned: a drawing change fires DRAW_CHANGED")
+	ns.Draw.Set("width", 3)
+
+	-- estimate settings: settings page, /ri set and the window all go through ns.EstSettings
+	local est
+	ns.On("EST_CHANGED", function(field) est = field end)
+	SlashCmdList.ROUTEINK("set yield 3")
+	ok(ns.Est().yield == 3 and est == "yield", "owned: /ri set goes through the setter")
+	SlashCmdList.ROUTEINK("set reset")
+	ok(ns.Est().yield == 2 and est == nil, "owned: /ri set reset puts the defaults back")
+
+	-- routes: saved, coloured and removed only through the kernel
+	local r = { map = 1435, closed = true, line = { 0.1, 0.1, 0.2, 0.2 } }
+	local changed = 0
+	ns.On("ROUTES_CHANGED", function() changed = changed + 1 end)
+	ns.SaveRoutes({ ["Test A"] = r, ["Test B"] = r })
+	ok(changed == 1 and ns.IsCustom("Test A") and ns.IsCustom("Test B"), "owned: saving routes fires once")
+	ns.SetRouteColor("Test A", 1, 0, 0, 1)
+	ns.SetShown("Test A", true)
+	ok(ns.OwnColor("Test A") == 1 and ns.ShownRoutes()[1] ~= nil, "owned: colour and shown")
+	ok(ns.RemoveRoute("Test A") and not ns.IsCustom("Test A") and not ns.OwnColor("Test A") and not ns.IsShown("Test A"),
+		"owned: removing a route takes its colour and drawing with it")
+	ok(not ns.RemoveRoute("Test A") and not ns.RemoveRoute(next(RouteInkRoutes)), "owned: built-in or unknown routes stay")
+	ns.RemoveRoute("Test B")
 end
 
 -- the minimap button and the addon menu

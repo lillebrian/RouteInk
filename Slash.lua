@@ -43,23 +43,21 @@ local function Stats(name)
 end
 
 local function Set(rest)
-	local e = ns.Est()
+	local E, e = ns.EstSettings, ns.Est()
 	local k, v = (rest or ""):match("^(%S*)%s*(.-)$")
 	k = (k or ""):lower()
 	local num = tonumber(v)
-	if k == "active" and num then e.active = num > 1 and num / 100 or num
-	elseif k == "yield" and num then e.yield = num
-	elseif k == "respawn" and num then e.respawn = num * 60
-	elseif k == "gather" and num then e.gatherMount = num
+	if k == "active" and num then E.Set("active", num > 1 and num / 100 or num)
+	elseif k == "yield" and num then E.Set("yield", num)
+	elseif k == "respawn" and num then E.Set("respawn", num * 60)
+	elseif k == "gather" and num then E.Set("gatherMount", num)
 	elseif (k == "now" or k == "market" or k == "source") and v ~= "" then
 		local ok, err = ns.ValidPriceSource(v)
 		if not ok then Say("TSM doesn't know '%s': %s", v, tostring(err)) return end
-		if k == "now" then e.priceNow = v else e.priceGeneral = v end
-	elseif k == "skill" then e.skill = num   -- "auto" (not a number) reads it from the game again
-	elseif k == "speed" and (v == "run" or v == "60" or v == "100") then e.speed = v
-	elseif k == "reset" then
-		ns.DB().est = {}
-		ns.Fill(ns.DB().est, ns.DEFAULTS.est)
+		E.Set(k == "now" and "priceNow" or "priceGeneral", v)
+	elseif k == "skill" then E.Set("skill", num)   -- "auto" (not a number) reads it from the game again
+	elseif k == "speed" and (v == "run" or v == "60" or v == "100") then E.Set("speed", v)
+	elseif k == "reset" then E.Reset()
 	else
 		Say("/ri set active <percent> | yield <herbs> | respawn <min> | gather <sec> | now <TSM price> | market <TSM price> | skill <n|auto> | speed <run|60|100> | reset")
 		Say("Now: active %d%%, yield %.1f, respawn %.1f min, gather %ds, now %s, market %s, skill %s, speed %s.",
@@ -67,7 +65,6 @@ local function Set(rest)
 			e.skill and tostring(e.skill) or ("auto (" .. tostring(ns.HerbSkill() or "?") .. ")"), ns.Speed(e.speed).label)
 		return
 	end
-	ns.Fire("EST_CHANGED")
 	Say("Saved.")
 end
 
@@ -84,9 +81,7 @@ end
 
 
 local function Toggle(field, what)
-	ns.DB()[field] = not ns.DB()[field]
-	ns.Fire("DRAW_CHANGED")
-	Say("Routes on the %s %s.", what, ns.DB()[field] and "on" or "off")
+	Say("Routes on the %s %s.", what, ns.Draw.Toggle(field) and "on" or "off")
 end
 
 local C = ns.Command

@@ -81,7 +81,7 @@ local function Projector(r, mapID, api)
 		end
 	end
 	if mapID == r.map then return function(x, y) return x, y end end
-	if not ns.DB().continent or not C_Map.GetMapRectOnMap then return end
+	if not ns.Draw.Get("continent") or not C_Map.GetMapRectOnMap then return end
 	-- only on maps the route's zone is part of (its continent, the world), not on a neighbouring zone
 	local up, guard = r.map, 0
 	repeat
@@ -101,8 +101,8 @@ function ns.RefreshWorldMap()
 	if not overlay then return end
 	HideAll()
 	if not WorldMapFrame:IsShown() then return end
-	local db = ns.DB()
-	if not db.worldmap then return end
+	local draw = ns.Draw.Table()
+	if not draw.worldmap then return end
 	local canvas = Canvas()
 	local mapID = WorldMapFrame:GetMapID()
 	if not canvas or not mapID then return end
@@ -113,10 +113,10 @@ function ns.RefreshWorldMap()
 	overlay:SetFrameLevel(math.min(9000, math.max(canvas:GetFrameLevel() + 1500, (artTop or 0) + 10)))
 	local w, h = canvas:GetWidth(), canvas:GetHeight()
 	local scale = CanvasScale()
-	local width = (db.width or 3) / scale
+	local width = (draw.width or 3) / scale
 	local nl, nm, nt = 0, 0, 0
 	local editing = ns.EditingKey and ns.EditingKey()
-	for key in pairs(db.shown) do
+	for _, key in ipairs(ns.ShownRoutes()) do
 		local _, r = ns.Find(key)
 		-- the route being edited is drawn by the editor
 		local P = key ~= editing and r and r.line and Projector(r, mapID, api)
@@ -140,7 +140,7 @@ function ns.RefreshWorldMap()
 				end
 				px, py = x, y
 			end
-			if db.mapPins then
+			if draw.mapPins then
 				for _, p in ipairs(r.pins or {}) do
 					local x, y = P(p[1], p[2])
 					if x then
@@ -155,7 +155,7 @@ function ns.RefreshWorldMap()
 					end
 				end
 			end
-			if db.mapLabels then
+			if draw.mapLabels then
 				local sx, sy = P(pts[1], pts[2])
 				if sx then
 					nt = nt + 1
