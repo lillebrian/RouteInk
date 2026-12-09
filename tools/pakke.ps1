@@ -43,6 +43,14 @@ Copy-Item (Join-Path $root 'CHANGELOG.md') $stage
 
 $zip = Join-Path $dist "$name-$Version.zip"
 if (Test-Path $zip) { Remove-Item $zip }
-Compress-Archive -Path $stage -DestinationPath $zip
+# selv i stedet for Compress-Archive, som i PowerShell 5.1 skriver stierne med \ (ikke alle udpakkere forstaar det)
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$archive = [IO.Compression.ZipFile]::Open($zip, 'Create')
+try {
+  foreach ($file in Get-ChildItem $stage -Recurse -File) {
+    $entry = "$name/" + $file.FullName.Substring($stage.Length + 1).Replace('\', '/')
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $entry)
+  }
+} finally { $archive.Dispose() }
 Remove-Item (Join-Path $dist 'stage') -Recurse -Force
 Write-Host "Lavet: $zip"
